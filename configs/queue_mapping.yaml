@@ -1,0 +1,20 @@
+# Deterministic mapping from Tobi-Bueck/customer-support-tickets raw queue labels
+# (pinned HF commit ddf1c81a5475992c4fa6752bf1e8b4e31f07bbeb, English subset of
+# aa_dataset-tickets-multi-lang-5-2-50-version.csv) into 8 client queues for acme_support.
+
+dataset_repo: Tobi-Bueck/customer-support-tickets
+dataset_revision: ddf1c81a5475992c4fa6752bf1e8b4e31f07bbeb
+dataset_file: aa_dataset-tickets-multi-lang-5-2-50-version.csv
+language: en
+
+mapping:
+  "Billing and Payments": billing_and_payments
+  "Returns and Exchanges": returns_and_exchanges
+  "Technical Support": technical_support
+  "IT Support": it_support
+  "Product Support": product_support
+  "Service Outages and Maintenance": outages_and_maintenance
+  "Customer Service": customer_service
+  "Sales and Pre-Sales": sales_and_general
+  "Human Resources": sales_and_general
+  "General Inquiry": sales_and_general

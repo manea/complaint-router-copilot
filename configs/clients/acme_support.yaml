@@ -1,0 +1,98 @@
+client_id: acme_support
+display_name: Acme Enterprise Support
+taxonomy_version: v1.0
+confidence_threshold: 0.70
+draft_check_threshold: 0.70
+policy_file: acme_policy.md
+
+priority_levels:
+  - low
+  - medium
+  - high
+  - critical
+
+priority_instructions: >-
+  How urgent is this customer complaint?
+  Critical = widespread outage, security incident, or severe financial loss;
+  High = broken core workflow, duplicate charge, or repeated unresolved failure;
+  Medium = standard defect or billing question with workaround;
+  Low = general inquiry, feature question, or routine administrative request.
+
+escalation_instructions: >-
+  The customer is threatening account cancellation, legal or regulatory action,
+  reporting a security/data breach, or citing repeated unanswered escalations.
+
+sla_hours:
+  critical: 4
+  high: 12
+  medium: 24
+  low: 48
+
+policy_bounds:
+  currency: USD
+  max_auto_refund_usd: 150.0
+  max_supervisor_refund_usd: 500.0
+  return_window_days: 30
+  refund_processing_max_days: 10
+  forbidden_promises:
+    - lifetime warranty
+    - guaranteed full compensation
+    - legal waiver
+    - waive all future fees
+
+queues:
+  - id: billing_and_payments
+    label: Billing & Payments
+    description: >-
+      Invoices, duplicate or unexpected charges, payment methods, subscription
+      renewals, refunds, and accounting or QuickBooks billing questions.
+    keywords: [invoice, billing, payment, charge, refund, receipt, subscription, card, credit, fee]
+
+  - id: returns_and_exchanges
+    label: Returns & Exchanges
+    description: >-
+      Product returns, item exchanges, RMA requests, damaged shipments, order
+      cancellations, and replacement logistics.
+    keywords: [return, exchange, rma, replace, replacement, damaged, cancel, shipping, order]
+
+  - id: technical_support
+    label: Technical Support
+    description: >-
+      Software bugs, crashes, login or account portal errors, API/integration
+      failures, configuration defects, and engineering troubleshooting.
+    keywords: [bug, crash, error, login, portal, api, integration, software, fail, failed, glitch]
+
+  - id: it_support
+    label: IT Support
+    description: >-
+      Workplace infrastructure, device connectivity, VPN/Wi-Fi/network issues,
+      SaaS access provisioning, permissions, and workstation administration.
+    keywords: [vpn, wifi, network, device, laptop, macbook, saas, access, permission, office, dns]
+
+  - id: product_support
+    label: Product Support
+    description: >-
+      Product usage guidance, feature capabilities, compatibility questions,
+      hardware/platform setup, and how-to troubleshooting.
+    keywords: [product, feature, compatible, compatibility, setup, guide, usage, firmware, hardware]
+
+  - id: outages_and_maintenance
+    label: Service Outages & Maintenance
+    description: >-
+      Active service downtime, system interruptions, degraded availability,
+      incident reports, and scheduled maintenance window inquiries.
+    keywords: [outage, downtime, offline, unavailable, interruption, maintenance, incident, slow]
+
+  - id: customer_service
+    label: Customer Service
+    description: >-
+      General account care, service quality complaints, onboarding assistance,
+      communication follow-ups, and non-technical customer requests.
+    keywords: [account, service, complaint, representative, follow-up, feedback, support, help]
+
+  - id: sales_and_general
+    label: Sales & General Inquiries
+    description: >-
+      Pre-sales quotes, pricing plans, product brochures, enterprise partnerships,
+      HR/organizational updates, and miscellaneous general inquiries.
+    keywords: [sales, pricing, quote, brochure, demo, enterprise, partnership, hr, inquiry, plan]

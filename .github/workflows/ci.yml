@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feature/**"]
+  pull_request:
+
+jobs:
+  lint-test-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies (frozen lockfile)
+        run: uv sync --frozen
+
+      - name: Ruff lint check
+        run: uv run ruff check .
+
+      - name: Run offline test suite ($0, no API keys)
+        env:
+          PROVIDER_MODE: stub
+          RUN_LIVE_API_TESTS: "0"
+        run: uv run pytest -v -W default
+
+      - name: Secret pattern scan on tracked files
+        run: |
+          if git grep -n -I -E '(sk-or-v1-[A-Za-z0-9]{16,}|sk-proj-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})' -- ':!.github/workflows/ci.yml'; then
+            echo "ERROR: Potential real secret detected in tracked files!"
+            exit 1
+          fi
+          echo "Secret scan clean."

@@ -1,0 +1,80 @@
+client_id: telecom_demo
+display_name: GulfTel Consumer Telecom (Zero-Code Onboarding Demo)
+taxonomy_version: v1.0
+confidence_threshold: 0.72
+draft_check_threshold: 0.70
+
+priority_levels:
+  - low
+  - medium
+  - high
+  - critical
+
+priority_instructions: >-
+  Rate urgency for a consumer telecom subscriber.
+  Critical = complete loss of mobile or emergency calling service;
+  High = active home fiber outage or severe roaming overcharge;
+  Medium = slow speeds, SIM swap request, or billing dispute;
+  Low = plan upgrade inquiry or general account question.
+
+escalation_instructions: >-
+  The subscriber threatens to port out to a competitor, file a telecom regulator
+  complaint, or reports unauthorized SIM-swap fraud.
+
+sla_hours:
+  critical: 2
+  high: 8
+  medium: 24
+  low: 48
+
+policy_bounds:
+  currency: USD
+  max_auto_refund_usd: 75.0
+  max_supervisor_refund_usd: 250.0
+  return_window_days: 14
+  refund_processing_max_days: 7
+  forbidden_promises:
+    - free unlimited roaming forever
+    - guaranteed zero downtime
+
+queues:
+  - id: mobile_network
+    label: Mobile Network & 5G
+    description: >-
+      Dropped calls, weak 4G/5G cellular signal, SMS delivery failures, and
+      mobile data connectivity issues.
+    keywords: [5g, 4g, signal, calls, dropped, sms, cellular, tower, mobile data]
+
+  - id: roaming_and_billing
+    label: Roaming & Billing
+    description: >-
+      Monthly mobile bills, international roaming charges, data add-on billing,
+      autopay issues, and bill credits.
+    keywords: [roaming, bill, invoice, overcharge, autopay, credit, charge, tariff]
+
+  - id: sim_and_porting
+    label: SIM, eSIM & Number Porting
+    description: >-
+      eSIM activation, physical SIM replacement, SIM-swap fraud reports, and
+      mobile number portability (MNP) transfers.
+    keywords: [sim, esim, port, porting, mnp, activation, puk, swap, transfer]
+
+  - id: home_fiber
+    label: Home Fiber & Wi-Fi
+    description: >-
+      Residential fiber broadband outages, ONT/router hardware faults, Wi-Fi
+      installation appointments, and broadband speed drops.
+    keywords: [fiber, broadband, router, ont, wifi, modem, home internet, technician]
+
+  - id: other
+    label: General & Out of Scope
+    description: >-
+      General store hours, non-telecom inquiries, or messages outside GulfTel's
+      configured service queues.
+    keywords: [hours, store, location, general, other, misc]
+
+policy_text: >-
+  GulfTel agents may auto-credit up to $75.00 USD (supervisor approval up to
+  $250.00 USD). Hardware returns are allowed within 14 days and credits post
+  within 7 days. Never promise free unlimited roaming forever or guaranteed zero
+  downtime.
