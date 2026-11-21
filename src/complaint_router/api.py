@@ -7,9 +7,17 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from complaint_router.config import Settings
+from complaint_router.db.migrate import apply_migrations
+from complaint_router.db.store import (
+    HybridCaseStore,
+    PostgresHybridStore,
+    SQLiteHybridStore,
+    _load_records_from_jsonl,
+)
 from complaint_router.privacy import configure_safe_logger
 from complaint_router.providers.base import (
     CaseRetriever,
@@ -20,7 +28,10 @@ from complaint_router.providers.base import (
     ProviderTimeoutError,
     ProviderUnavailableError,
 )
-from complaint_router.providers.stubs import StubCaseRetriever, StubDecisionModel, StubDraftLLM
+from complaint_router.providers.embeddings import build_embedding_model
+from complaint_router.providers.jev import JevDecisionModel
+from complaint_router.providers.openrouter_llm import OpenRouterDraftLLM
+from complaint_router.providers.stubs import StubDecisionModel, StubDraftLLM
 from complaint_router.schemas import (
     AuditRecord,
     ClientSummary,
@@ -63,37 +74,151 @@ def _extract_offending_fields(errors: list[dict[str, Any]]) -> list[str]:
     return fields
 
 
+def _seed_sample_cases(store: Any, settings: Settings) -> None:
+    if store.count() > 0:
+        return
+    acme_cases = _load_records_from_jsonl(
+        settings.samples_dir / "resolved_cases.jsonl", default_client_id="acme_support"
+    )
+    telecom_cases = _load_records_from_jsonl(
+        settings.samples_dir / "telecom_cases.jsonl", default_client_id="telecom_demo"
+    )
+    all_cases = acme_cases + telecom_cases
+    if all_cases:
+        store.add_cases(all_cases)
+
+
+def _build_default_store(settings: Settings, logger: logging.Logger) -> tuple[CaseRetriever, Any]:
+    embedder = build_embedding_model(settings)
+    if settings.database_backend == "postgres":
+        try:
+            apply_migrations(settings.database_url)
+            pg = PostgresHybridStore(
+                settings.database_url,
+                embedder=embedder,
+                hybrid_alpha=settings.hybrid_alpha,
+            )
+            _seed_sample_cases(pg, settings)
+            return pg, pg
+        except Exception as exc:
+            logger.warning(
+                "Postgres unavailable on startup (%s); falling back to memory store",
+                type(exc).__name__,
+            )
+
+    if settings.database_backend == "sqlite":
+        sq = SQLiteHybridStore(
+            settings.sqlite_path,
+            embedder=embedder,
+            hybrid_alpha=settings.hybrid_alpha,
+        )
+        _seed_sample_cases(sq, settings)
+        return sq, sq
+
+    mem = HybridCaseStore(embedder=embedder, hybrid_alpha=settings.hybrid_alpha)
+    _seed_sample_cases(mem, settings)
+    return mem, None
+
+
+def _seed_demo_tickets(service: RouterCopilotService) -> None:
+    if service.list_tickets():
+        return
+    demos = [
+        TicketCreate(
+            customer_id="DEMO-101",
+            subject="Duplicate charge on September invoice",
+            message=(
+                "I was charged $85 twice for my September subscription bill and nobody "
+                "replied to my earlier email. Please refund the duplicate charge."
+            ),
+            client_id="acme_support",
+        ),
+        TicketCreate(
+            customer_id="DEMO-102",
+            subject="EU dashboard completely offline (503 outage)",
+            message=(
+                "Our entire EU workspace has been down with 503 outage errors since 08:00 UTC. "
+                "If this is not resolved today we will escalate and cancel our contract."
+            ),
+            client_id="acme_support",
+        ),
+        TicketCreate(
+            customer_id="DEMO-103",
+            subject="Damaged docking station received",
+            message=(
+                "The docking station arrived damaged with a cracked HDMI port. "
+                "I want to arrange a return exchange for a replacement."
+            ),
+            client_id="acme_support",
+        ),
+        TicketCreate(
+            customer_id="DEMO-104",
+            subject="Question regarding Tuesday",
+            message="Checking in regarding Tuesday's brief conversation; please advise next steps.",
+            client_id="acme_support",
+        ),
+    ]
+    for item in demos:
+        service.create_ticket(item)
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     decision_model: DecisionModel | None = None,
     draft_llm: DraftLLM | None = None,
     retriever: CaseRetriever | None = None,
+    persistence: Any | None = None,
     registry: TaxonomyRegistry | None = None,
     logger: logging.Logger | None = None,
 ) -> FastAPI:
     """Create a configured FastAPI application with injectable providers."""
     cfg = settings or Settings()
+    safe_logger = logger or configure_safe_logger(level=cfg.log_level)
     tax_registry = registry or TaxonomyRegistry(cfg.configs_dir)
 
     if retriever is None:
-        sample_cases_path = cfg.samples_dir / "resolved_cases.jsonl"
-        retriever = StubCaseRetriever.from_jsonl(
-            sample_cases_path, default_client_id=cfg.default_client_id
-        )
+        retriever, default_persistence = _build_default_store(cfg, safe_logger)
+        if persistence is None:
+            persistence = default_persistence
 
-    dec_model = decision_model or StubDecisionModel()
-    llm_model = draft_llm or StubDraftLLM()
-    safe_logger = logger or configure_safe_logger(level=cfg.log_level)
+    if decision_model is None:
+        if cfg.provider_mode == "live" and cfg.has_live_api_key and cfg.openrouter_api_key:
+            decision_model = JevDecisionModel(
+                api_key=cfg.openrouter_api_key.get_secret_value(),
+                model_id=cfg.jev_model,
+                base_url=cfg.openrouter_base_url,
+                timeout_s=cfg.provider_timeout_s,
+                max_retries=cfg.provider_max_retries,
+                logger=safe_logger,
+            )
+        else:
+            decision_model = StubDecisionModel()
+
+    if draft_llm is None:
+        if cfg.provider_mode == "live" and cfg.has_live_api_key and cfg.openrouter_api_key:
+            draft_llm = OpenRouterDraftLLM(
+                api_key=cfg.openrouter_api_key.get_secret_value(),
+                model_id=cfg.draft_model,
+                base_url=cfg.openrouter_base_url,
+                timeout_s=cfg.provider_timeout_s,
+                max_retries=cfg.provider_max_retries,
+                logger=safe_logger,
+            )
+        else:
+            draft_llm = StubDraftLLM()
 
     service = RouterCopilotService(
         settings=cfg,
         registry=tax_registry,
-        decision_model=dec_model,
-        draft_llm=llm_model,
+        decision_model=decision_model,
+        draft_llm=draft_llm,
         retriever=retriever,
+        persistence=persistence,
         logger=safe_logger,
     )
+    if cfg.seed_demo_tickets and cfg.provider_mode == "stub":
+        _seed_demo_tickets(service)
 
     fastapi_app = FastAPI(
         title="Complaint Router & Agent Copilot",
@@ -102,6 +227,13 @@ def create_app(
             "Configurable zero-shot complaint routing, resolved-case retrieval, "
             "grounded reply drafting, and independent verification checks."
         ),
+    )
+    fastapi_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
     fastapi_app.state.service = service
     fastapi_app.state.settings = cfg

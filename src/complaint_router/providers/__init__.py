@@ -1,4 +1,4 @@
-"""Provider interfaces and offline stub implementations."""
+"""Provider interfaces, live OpenRouter clients, embedding backends, and offline stubs."""
 
 from complaint_router.providers.base import (
     CaseRetriever,
@@ -14,6 +14,13 @@ from complaint_router.providers.base import (
     RawRouteResult,
     ResolvedCaseRecord,
 )
+from complaint_router.providers.embeddings import (
+    HashEmbeddingModel,
+    LocalBGEEmbeddingModel,
+    build_embedding_model,
+)
+from complaint_router.providers.jev import JevDecisionModel
+from complaint_router.providers.openrouter_llm import OpenRouterDraftLLM
 from complaint_router.providers.stubs import (
     StubCaseRetriever,
     StubDecisionModel,
@@ -27,6 +34,10 @@ __all__ = [
     "DraftCheckOutput",
     "DraftLLM",
     "EmbeddingModel",
+    "HashEmbeddingModel",
+    "JevDecisionModel",
+    "LocalBGEEmbeddingModel",
+    "OpenRouterDraftLLM",
     "ProviderError",
     "ProviderRateLimitError",
     "ProviderTimeoutError",
@@ -38,4 +49,5 @@ __all__ = [
     "StubDecisionModel",
     "StubDraftLLM",
     "StubEmbeddingModel",
+    "build_embedding_model",
 ]

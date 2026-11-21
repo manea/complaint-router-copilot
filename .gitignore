@@ -22,6 +22,9 @@ build/
 node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
 
 # Large raw/processed datasets (reproduced via scripts/data_prep.py)
 data/raw/

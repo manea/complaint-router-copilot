@@ -37,10 +37,27 @@ class Settings(BaseSettings):
         default="stub",
         description="Use deterministic offline 'stub' providers ($0) or 'live' OpenRouter APIs.",
     )
+    database_backend: Literal["memory", "sqlite", "postgres"] = Field(
+        default="memory",
+        description="Storage/retrieval backend ('memory', 'sqlite', or 'postgres' with pgvector).",
+    )
+    embeddings_backend: Literal["hash", "bge"] = Field(
+        default="hash",
+        description="Embedding model backend ('hash' deterministic 384-d or 'bge' CPU model).",
+    )
+    hybrid_alpha: float = Field(
+        default=0.65,
+        ge=0.0,
+        le=1.0,
+        description="Weight on dense cosine similarity vs lexical BM25 in hybrid recall.",
+    )
     openrouter_api_key: SecretStr | None = Field(
         default=None,
         description="Single OpenRouter API key for Jev Decisions API and Drafting LLM.",
     )
+    openrouter_base_url: str = Field(default="https://openrouter.ai")
+    provider_timeout_s: float = Field(default=30.0, gt=0.0, le=120.0)
+    provider_max_retries: int = Field(default=2, ge=0, le=5)
     jev_model: str = Field(default="typesafe/jev-1.14")
     draft_model: str = Field(default="openai/gpt-4o-mini")
     embedding_model: str = Field(default="BAAI/bge-small-en-v1.5")
@@ -49,8 +66,13 @@ class Settings(BaseSettings):
     database_url: str = Field(
         default="postgresql://postgres:postgres@localhost:5432/complaint_router"
     )
+    sqlite_path: Path = Field(default=Path("data/local_store.sqlite3"))
     configs_dir: Path = Field(default=Path("configs/clients"))
     samples_dir: Path = Field(default=Path("data/samples"))
+    seed_demo_tickets: bool = Field(
+        default=False,
+        description="When True, seed sample workspace tickets on boot if queue is empty.",
+    )
     api_host: str = Field(default="0.0.0.0")
     api_port: int = Field(default=8000)
     log_level: str = Field(default="INFO")
