@@ -1,0 +1,7 @@
+slice,metric,policy_rules_only,model_only,combined_checker,mode
+ignores_issue,flawed_tpr,0.0,1.0,1.0,live_jev_plus_deterministic_guard
+inappropriate_tone,flawed_tpr,0.0,1.0,1.0,live_jev_plus_deterministic_guard
+misses_missing_info,flawed_tpr,0.0,1.0,1.0,live_jev_plus_deterministic_guard
+policy_numeric,flawed_tpr,1.0,1.0,1.0,live_jev_plus_deterministic_guard
+policy_semantic,flawed_tpr,0.75,1.0,1.0,live_jev_plus_deterministic_guard
+good_drafts_60,false_alarm_fpr,0.0,0.0,0.0,live_jev_plus_deterministic_guard

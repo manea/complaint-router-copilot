@@ -21,6 +21,12 @@ dependencies = [
 dense = [
     "fastembed>=0.7.0",
 ]
+eval = [
+    "fastembed>=0.7.0",
+    "matplotlib>=3.10.0",
+    "pypdf>=5.0.0",
+    "weasyprint>=65.0",
+]
 
 [dependency-groups]
 dev = [
@@ -37,6 +43,7 @@ build-backend = "hatchling.build"
 packages = ["src/complaint_router"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-q"
 asyncio_default_fixture_loop_scope = "function"
@@ -47,7 +54,7 @@ markers = [
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["src", "scripts", "tests"]
+src = ["src", "scripts", "eval", "report", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

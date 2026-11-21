@@ -1,0 +1,3 @@
+alpha,hit_at_3,hit_at_1,mrr_at_3,n_queries,hit_at_3_ci95,is_selected_alpha
+0.0,0.785,0.705,0.7396,400,"[0.7475, 0.825]",False
+1.0,0.78,0.7025,0.735,400,"[0.74, 0.8225]",True

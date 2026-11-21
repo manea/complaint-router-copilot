@@ -1,0 +1,9 @@
+queue,test400_bge_zero_shot_yaml_prototype,test400_tfidf_logistic_regression,test400_tfidf_calibrated_linear_svc,test400_jev_live,test400_openrouter_llm_fallback_live,twitter50_bge_zero_shot_yaml_prototype,twitter50_tfidf_logistic_regression,twitter50_tfidf_calibrated_linear_svc,twitter50_jev_live,twitter50_openrouter_llm_fallback_live
+billing_and_payments,0.6667,0.8842,0.8791,0.4615,0.6494,0.4706,0.4,0.0,1.0,0.8235
+returns_and_exchanges,0.3548,0.6364,0.6835,0.1481,0.1481,0.4706,0.2,0.0,0.7273,0.8333
+technical_support,0.2243,0.4696,0.4535,0.2128,0.2516,0.5714,0.1481,0.25,0.7368,0.75
+it_support,0.2149,0.5319,0.481,0.2759,0.2655,0.25,0.3333,0.3636,0.25,0.5714
+product_support,0.2062,0.4909,0.5045,0.1129,0.1026,0.625,0.1538,0.3333,0.75,0.5455
+outages_and_maintenance,0.5045,0.8085,0.8222,0.5657,0.6292,0.8,0.2222,0.25,1.0,0.9091
+customer_service,0.0,0.5263,0.5545,0.169,0.28,0.5714,0.25,0.4444,0.7692,0.5333
+sales_and_general,0.1067,0.5556,0.5455,0.2923,0.1978,0.0,0.0,0.0,0.8,0.5

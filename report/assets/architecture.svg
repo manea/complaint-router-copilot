@@ -1,0 +1,79 @@
+<svg viewBox="0 0 760 205" xmlns="http://www.w3.org/2000/svg"
+     style="font-family:'Times New Roman',serif;">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1f3a52"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b83a14"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="756" height="201" rx="6" fill="#fafbfc" stroke="#b9c6d2" stroke-width="1"/>
+
+  <rect x="14" y="10" width="248" height="32" rx="4" fill="#eef4fa" stroke="#0072B2" stroke-width="1"/>
+  <text x="138" y="24" text-anchor="middle" font-size="11.2" font-weight="bold" fill="#004b87">Client YAML + Policy (Zero-Code)</text>
+  <text x="138" y="36" text-anchor="middle" font-size="9.6" fill="#222">acme_support.yaml / telecom_demo.yaml + policy.md</text>
+
+  <rect x="276" y="10" width="224" height="32" rx="4" fill="#f5eef8" stroke="#8e44ad" stroke-width="1"/>
+  <text x="388" y="24" text-anchor="middle" font-size="11.2" font-weight="bold" fill="#5b2c6f">Protocol Interfaces (providers/base.py)</text>
+  <text x="388" y="36" text-anchor="middle" font-size="9.6" fill="#222">Live OpenRouter | $0 Stubs | Auto JSON Fallback</text>
+
+  <rect x="514" y="10" width="232" height="32" rx="4" fill="#eef7f3" stroke="#009E73" stroke-width="1"/>
+  <text x="630" y="24" text-anchor="middle" font-size="11.2" font-weight="bold" fill="#006b4f">PII-Free Audit &amp; Safe Logging</text>
+  <text x="630" y="36" text-anchor="middle" font-size="9.6" fill="#222">Whitelisted audit_logs + PIIRedactingFilter</text>
+
+  <rect x="14" y="60" width="142" height="68" rx="5" fill="#e8f3fb" stroke="#0072B2" stroke-width="1.3"/>
+  <text x="85" y="76" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#004b87">1. ROUTE</text>
+  <text x="85" y="90" text-anchor="middle" font-size="9.8" fill="#111">Jev-1.14 Batched Call</text>
+  <text x="85" y="103" text-anchor="middle" font-size="9.5" fill="#222">queue + priority + escalate</text>
+  <text x="85" y="116" text-anchor="middle" font-size="9.3" fill="#444">Cache + GPT-4o-mini fallback</text>
+
+  <rect x="176" y="60" width="148" height="68" rx="5" fill="#eaf7f2" stroke="#009E73" stroke-width="1.3"/>
+  <text x="250" y="76" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#006b4f">2. RECALL</text>
+  <text x="250" y="90" text-anchor="middle" font-size="9.8" fill="#111">PostgreSQL + pgvector</text>
+  <text x="250" y="103" text-anchor="middle" font-size="9.5" fill="#222">BGE-small HNSW + BM25</text>
+  <text x="250" y="116" text-anchor="middle" font-size="9.3" fill="#444">Top-3 resolved cases (&#945;)</text>
+
+  <rect x="344" y="60" width="134" height="68" rx="5" fill="#fff6e6" stroke="#E69F00" stroke-width="1.3"/>
+  <text x="411" y="76" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#8a5a00">3. DRAFT</text>
+  <text x="411" y="90" text-anchor="middle" font-size="9.8" fill="#111">GPT-4o-mini Copilot</text>
+  <text x="411" y="103" text-anchor="middle" font-size="9.5" fill="#222">Grounded in Top-3 Cases</text>
+  <text x="411" y="116" text-anchor="middle" font-size="9.3" fill="#444">&amp; Client Policy Markdown</text>
+
+  <rect x="498" y="60" width="144" height="68" rx="5" fill="#fdf0eb" stroke="#D55E00" stroke-width="1.3"/>
+  <text x="570" y="76" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#9c3c00">4. CHECK (1.5s)</text>
+  <text x="570" y="90" text-anchor="middle" font-size="9.8" fill="#111">Jev 4x noul + policy_rules</text>
+  <text x="570" y="103" text-anchor="middle" font-size="9.5" fill="#222">Issue, Policy, Info, Tone</text>
+  <text x="570" y="116" text-anchor="middle" font-size="9.3" fill="#444">+ Refund/Day Code Guard</text>
+
+  <rect x="660" y="60" width="86" height="68" rx="5" fill="#e8f6ea" stroke="#1e7e34" stroke-width="1.5"/>
+  <text x="703" y="78" text-anchor="middle" font-size="11.2" font-weight="bold" fill="#145a25">SEND GATE</text>
+  <text x="703" y="93" text-anchor="middle" font-size="9.5" fill="#111">SHA-256 Hash</text>
+  <text x="703" y="106" text-anchor="middle" font-size="9.5" fill="#111">Stale &#8594; 409</text>
+  <text x="703" y="119" text-anchor="middle" font-size="9.3" fill="#145a25">Human Only</text>
+
+  <line x1="156" y1="94" x2="174" y2="94" stroke="#1f3a52" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="324" y1="94" x2="342" y2="94" stroke="#1f3a52" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="478" y1="94" x2="496" y2="94" stroke="#1f3a52" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="642" y1="94" x2="658" y2="94" stroke="#1f3a52" stroke-width="1.4" marker-end="url(#arr)"/>
+
+  <line x1="85" y1="42" x2="85" y2="58" stroke="#0072B2" stroke-width="1.1" stroke-dasharray="3,2" marker-end="url(#arr)"/>
+  <line x1="388" y1="42" x2="411" y2="58" stroke="#8e44ad" stroke-width="1.1" stroke-dasharray="3,2" marker-end="url(#arr)"/>
+
+  <rect x="14" y="152" width="218" height="40" rx="4" fill="#fff3cd" stroke="#b87300" stroke-width="1.1"/>
+  <text x="123" y="168" text-anchor="middle" font-size="10.8" font-weight="bold" fill="#7a4c00">Team-Lead Review Queue (conf &lt; &#964;)</text>
+  <text x="123" y="182" text-anchor="middle" font-size="9.4" fill="#222">Human queue override + audit trail (no auto-route)</text>
+
+  <rect x="252" y="152" width="494" height="40" rx="4" fill="#edf2f7" stroke="#2c3e50" stroke-width="1.1"/>
+  <text x="499" y="168" text-anchor="middle" font-size="10.8" font-weight="bold" fill="#1f3a52">React + TypeScript Agent Workbench (Nginx + FastAPI via Docker Compose)</text>
+  <text x="499" y="182" text-anchor="middle" font-size="9.4" fill="#222">3-Panel Workspace (Queue / Ticket+Cases / Editor+4 Checks)  |  Review Tab  |  Blinded A/B /study Runner</text>
+
+  <line x1="85" y1="128" x2="85" y2="150" stroke="#b83a14" stroke-width="1.3" marker-end="url(#arr-red)"/>
+  <text x="92" y="143" font-size="9.2" fill="#9c3c00" font-weight="bold">conf &lt; &#964;</text>
+
+  <line x1="570" y1="152" x2="570" y2="130" stroke="#1f3a52" stroke-width="1.1" stroke-dasharray="3,2" marker-end="url(#arr)"/>
+  <text x="576" y="143" font-size="9.1" fill="#1f3a52">live edits</text>
+</svg>

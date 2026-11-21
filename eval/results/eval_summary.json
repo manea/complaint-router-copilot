@@ -1,0 +1,451 @@
+{
+  "generated_at": "2026-11-21T17:43:34.025931+00:00",
+  "git_commit_before_run": "d38d5af472f8872b9073da3296bd855827e2f205",
+  "seed": 42,
+  "live_api_executed": true,
+  "live_api_status": "Full live OpenRouter Jev (typesafe/jev-1.14) + OpenRouter LLM (openai/gpt-4o-mini) evaluated alongside local models.",
+  "total_live_api_spend_usd": 0.060879,
+  "hpo_live_spend_usd": 0.006053,
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "routing_test_eval_400": {
+    "bge_zero_shot_yaml_prototype": {
+      "n": 400,
+      "accuracy": 0.2825,
+      "accuracy_ci95": [
+        0.2374,
+        0.3275
+      ],
+      "macro_f1": 0.2848,
+      "macro_f1_ci95": [
+        0.2438,
+        0.3231
+      ],
+      "tau_route": 0.2,
+      "coverage": 0.885,
+      "review_rate": 0.115,
+      "acc_above_tau": 0.2994,
+      "acc_below_tau": 0.1522,
+      "selective_lift": 0.1472,
+      "n_above_tau": 354,
+      "n_below_tau": 46,
+      "p50_latency_ms": 0.03,
+      "p95_latency_ms": 0.07,
+      "total_cost_usd": 0.0,
+      "cost_per_ticket_usd": 0.0,
+      "per_queue_f1": {
+        "billing_and_payments": 0.6667,
+        "returns_and_exchanges": 0.3548,
+        "technical_support": 0.2243,
+        "it_support": 0.2149,
+        "product_support": 0.2062,
+        "outages_and_maintenance": 0.5045,
+        "customer_service": 0.0,
+        "sales_and_general": 0.1067
+      }
+    },
+    "tfidf_logistic_regression": {
+      "n": 400,
+      "accuracy": 0.605,
+      "accuracy_ci95": [
+        0.5575,
+        0.65
+      ],
+      "macro_f1": 0.6129,
+      "macro_f1_ci95": [
+        0.5665,
+        0.6543
+      ],
+      "tau_route": 0.45,
+      "coverage": 0.4925,
+      "review_rate": 0.5075,
+      "acc_above_tau": 0.7919,
+      "acc_below_tau": 0.4236,
+      "selective_lift": 0.3683,
+      "n_above_tau": 197,
+      "n_below_tau": 203,
+      "p50_latency_ms": 0.94,
+      "p95_latency_ms": 1.2,
+      "total_cost_usd": 0.0,
+      "cost_per_ticket_usd": 0.0,
+      "per_queue_f1": {
+        "billing_and_payments": 0.8842,
+        "returns_and_exchanges": 0.6364,
+        "technical_support": 0.4696,
+        "it_support": 0.5319,
+        "product_support": 0.4909,
+        "outages_and_maintenance": 0.8085,
+        "customer_service": 0.5263,
+        "sales_and_general": 0.5556
+      }
+    },
+    "tfidf_calibrated_linear_svc": {
+      "n": 400,
+      "accuracy": 0.5975,
+      "accuracy_ci95": [
+        0.5475,
+        0.645
+      ],
+      "macro_f1": 0.6155,
+      "macro_f1_ci95": [
+        0.5683,
+        0.6573
+      ],
+      "tau_route": 0.45,
+      "coverage": 0.5325,
+      "review_rate": 0.4675,
+      "acc_above_tau": 0.784,
+      "acc_below_tau": 0.385,
+      "selective_lift": 0.399,
+      "n_above_tau": 213,
+      "n_below_tau": 187,
+      "p50_latency_ms": 6.16,
+      "p95_latency_ms": 7.39,
+      "total_cost_usd": 0.0,
+      "cost_per_ticket_usd": 0.0,
+      "per_queue_f1": {
+        "billing_and_payments": 0.8791,
+        "returns_and_exchanges": 0.6835,
+        "technical_support": 0.4535,
+        "it_support": 0.481,
+        "product_support": 0.5045,
+        "outages_and_maintenance": 0.8222,
+        "customer_service": 0.5545,
+        "sales_and_general": 0.5455
+      }
+    },
+    "jev_live": {
+      "n": 400,
+      "accuracy": 0.275,
+      "accuracy_ci95": [
+        0.2325,
+        0.3175
+      ],
+      "macro_f1": 0.2798,
+      "macro_f1_ci95": [
+        0.2334,
+        0.3227
+      ],
+      "tau_route": 0.6,
+      "coverage": 0.725,
+      "review_rate": 0.275,
+      "acc_above_tau": 0.3172,
+      "acc_below_tau": 0.1636,
+      "selective_lift": 0.1536,
+      "n_above_tau": 290,
+      "n_below_tau": 110,
+      "p50_latency_ms": 560.08,
+      "p95_latency_ms": 692.47,
+      "total_cost_usd": 0.01329,
+      "cost_per_ticket_usd": 3.322e-05,
+      "per_queue_f1": {
+        "billing_and_payments": 0.4615,
+        "returns_and_exchanges": 0.1481,
+        "technical_support": 0.2128,
+        "it_support": 0.2759,
+        "product_support": 0.1129,
+        "outages_and_maintenance": 0.5657,
+        "customer_service": 0.169,
+        "sales_and_general": 0.2923
+      }
+    },
+    "openrouter_llm_fallback_live": {
+      "n": 400,
+      "accuracy": 0.3025,
+      "accuracy_ci95": [
+        0.255,
+        0.3475
+      ],
+      "macro_f1": 0.3155,
+      "macro_f1_ci95": [
+        0.2713,
+        0.3561
+      ],
+      "tau_route": 0.7,
+      "coverage": 0.9975,
+      "review_rate": 0.0025,
+      "acc_above_tau": 0.3033,
+      "acc_below_tau": 0.0,
+      "selective_lift": 0.3033,
+      "n_above_tau": 399,
+      "n_below_tau": 1,
+      "p50_latency_ms": 1325.6,
+      "p95_latency_ms": 1694.63,
+      "total_cost_usd": 0.031439,
+      "cost_per_ticket_usd": 7.86e-05,
+      "per_queue_f1": {
+        "billing_and_payments": 0.6494,
+        "returns_and_exchanges": 0.1481,
+        "technical_support": 0.2516,
+        "it_support": 0.2655,
+        "product_support": 0.1026,
+        "outages_and_maintenance": 0.6292,
+        "customer_service": 0.28,
+        "sales_and_general": 0.1978
+      }
+    }
+  },
+  "routing_twitter_50": {
+    "bge_zero_shot_yaml_prototype": {
+      "n": 50,
+      "accuracy": 0.52,
+      "accuracy_ci95": [
+        0.38,
+        0.66
+      ],
+      "macro_f1": 0.4699,
+      "macro_f1_ci95": [
+        0.318,
+        0.5808
+      ],
+      "tau_route": 0.2,
+      "coverage": 0.82,
+      "review_rate": 0.18,
+      "acc_above_tau": 0.5122,
+      "acc_below_tau": 0.5556,
+      "selective_lift": -0.0434,
+      "n_above_tau": 41,
+      "n_below_tau": 9,
+      "p50_latency_ms": 0.03,
+      "p95_latency_ms": 0.05,
+      "total_cost_usd": 0.0,
+      "cost_per_ticket_usd": 0.0,
+      "per_queue_f1": {
+        "billing_and_payments": 0.4706,
+        "returns_and_exchanges": 0.4706,
+        "technical_support": 0.5714,
+        "it_support": 0.25,
+        "product_support": 0.625,
+        "outages_and_maintenance": 0.8,
+        "customer_service": 0.5714,
+        "sales_and_general": 0.0
+      }
+    },
+    "tfidf_logistic_regression": {
+      "n": 50,
+      "accuracy": 0.22,
+      "accuracy_ci95": [
+        0.12,
+        0.34
+      ],
+      "macro_f1": 0.2134,
+      "macro_f1_ci95": [
+        0.0951,
+        0.3211
+      ],
+      "tau_route": 0.45,
+      "coverage": 0.16,
+      "review_rate": 0.84,
+      "acc_above_tau": 0.5,
+      "acc_below_tau": 0.1667,
+      "selective_lift": 0.3333,
+      "n_above_tau": 8,
+      "n_below_tau": 42,
+      "p50_latency_ms": 1.94,
+      "p95_latency_ms": 2.44,
+      "total_cost_usd": 0.0,
+      "cost_per_ticket_usd": 0.0,
+      "per_queue_f1": {
+        "billing_and_payments": 0.4,
+        "returns_and_exchanges": 0.2,
+        "technical_support": 0.1481,
+        "it_support": 0.3333,
+        "product_support": 0.1538,
+        "outages_and_maintenance": 0.2222,
+        "customer_service": 0.25,
+        "sales_and_general": 0.0
+      }
+    },
+    "tfidf_calibrated_linear_svc": {
+      "n": 50,
+      "accuracy": 0.24,
+      "accuracy_ci95": [
+        0.14,
+        0.36
+      ],
+      "macro_f1": 0.2052,
+      "macro_f1_ci95": [
+        0.1001,
+        0.2982
+      ],
+      "tau_route": 0.45,
+      "coverage": 0.36,
+      "review_rate": 0.64,
+      "acc_above_tau": 0.1667,
+      "acc_below_tau": 0.2812,
+      "selective_lift": -0.1145,
+      "n_above_tau": 18,
+      "n_below_tau": 32,
+      "p50_latency_ms": 9.69,
+      "p95_latency_ms": 16.23,
+      "total_cost_usd": 0.0,
+      "cost_per_ticket_usd": 0.0,
+      "per_queue_f1": {
+        "billing_and_payments": 0.0,
+        "returns_and_exchanges": 0.0,
+        "technical_support": 0.25,
+        "it_support": 0.3636,
+        "product_support": 0.3333,
+        "outages_and_maintenance": 0.25,
+        "customer_service": 0.4444,
+        "sales_and_general": 0.0
+      }
+    },
+    "jev_live": {
+      "n": 50,
+      "accuracy": 0.78,
+      "accuracy_ci95": [
+        0.64,
+        0.88
+      ],
+      "macro_f1": 0.7542,
+      "macro_f1_ci95": [
+        0.5914,
+        0.8499
+      ],
+      "tau_route": 0.6,
+      "coverage": 0.76,
+      "review_rate": 0.24,
+      "acc_above_tau": 0.8421,
+      "acc_below_tau": 0.5833,
+      "selective_lift": 0.2588,
+      "n_above_tau": 38,
+      "n_below_tau": 12,
+      "p50_latency_ms": 472.32,
+      "p95_latency_ms": 594.0,
+      "total_cost_usd": 0.001631,
+      "cost_per_ticket_usd": 3.261e-05,
+      "per_queue_f1": {
+        "billing_and_payments": 1.0,
+        "returns_and_exchanges": 0.7273,
+        "technical_support": 0.7368,
+        "it_support": 0.25,
+        "product_support": 0.75,
+        "outages_and_maintenance": 1.0,
+        "customer_service": 0.7692,
+        "sales_and_general": 0.8
+      }
+    },
+    "openrouter_llm_fallback_live": {
+      "n": 50,
+      "accuracy": 0.7,
+      "accuracy_ci95": [
+        0.56,
+        0.82
+      ],
+      "macro_f1": 0.6833,
+      "macro_f1_ci95": [
+        0.5176,
+        0.8104
+      ],
+      "tau_route": 0.7,
+      "coverage": 1.0,
+      "review_rate": 0.0,
+      "acc_above_tau": 0.7,
+      "acc_below_tau": null,
+      "selective_lift": null,
+      "n_above_tau": 50,
+      "n_below_tau": 0,
+      "p50_latency_ms": 1361.91,
+      "p95_latency_ms": 1847.32,
+      "total_cost_usd": 0.003778,
+      "cost_per_ticket_usd": 7.556e-05,
+      "per_queue_f1": {
+        "billing_and_payments": 0.8235,
+        "returns_and_exchanges": 0.8333,
+        "technical_support": 0.75,
+        "it_support": 0.5714,
+        "product_support": 0.5455,
+        "outages_and_maintenance": 0.9091,
+        "customer_service": 0.5333,
+        "sales_and_general": 0.5
+      }
+    }
+  },
+  "recall_test_eval_400": {
+    "selected_alpha": 1.0,
+    "comparisons": [
+      {
+        "alpha": 0.0,
+        "hit_at_3": 0.785,
+        "hit_at_1": 0.705,
+        "mrr_at_3": 0.7396,
+        "n_queries": 400,
+        "hit_at_3_ci95": [
+          0.7475,
+          0.825
+        ],
+        "is_selected_alpha": false
+      },
+      {
+        "alpha": 1.0,
+        "hit_at_3": 0.78,
+        "hit_at_1": 0.7025,
+        "mrr_at_3": 0.735,
+        "n_queries": 400,
+        "hit_at_3_ci95": [
+          0.74,
+          0.8225
+        ],
+        "is_selected_alpha": true
+      }
+    ]
+  },
+  "draft_checks_120": {
+    "mode": "live_jev_plus_deterministic_guard",
+    "is_live_api": true,
+    "tau_check_used": 0.4,
+    "n_flawed": 60,
+    "n_good": 60,
+    "deterministic_policy_guard_only": {
+      "overall_flawed_tpr": 0.35,
+      "good_false_alarm_fpr": 0.0,
+      "policy_numeric_tpr": 1.0,
+      "by_category_tpr": {
+        "ignores_issue": 0.0,
+        "inappropriate_tone": 0.0,
+        "misses_missing_info": 0.0,
+        "policy_numeric": 1.0,
+        "policy_semantic": 0.75
+      }
+    },
+    "model_only": {
+      "overall_flawed_tpr": 1.0,
+      "good_false_alarm_fpr": 0.0,
+      "by_category_tpr": {
+        "ignores_issue": 1.0,
+        "inappropriate_tone": 1.0,
+        "misses_missing_info": 1.0,
+        "policy_numeric": 1.0,
+        "policy_semantic": 1.0
+      }
+    },
+    "combined_checker": {
+      "overall_flawed_tpr": 1.0,
+      "good_false_alarm_fpr": 0.0,
+      "meets_80pct_tpr_target": true,
+      "meets_10pct_fpr_target": true,
+      "by_category_tpr": {
+        "ignores_issue": 1.0,
+        "inappropriate_tone": 1.0,
+        "misses_missing_info": 1.0,
+        "policy_numeric": 1.0,
+        "policy_semantic": 1.0
+      }
+    },
+    "p50_latency_ms": 465.8,
+    "p95_latency_ms": 705.72,
+    "total_cost_usd": 0.004688,
+    "cost_per_check_usd": 3.906e-05
+  },
+  "user_study_status": {
+    "harness_verified": true,
+    "live_classmate_pilot_completed": false,
+    "note": "Counterbalanced /study UI and eval/score_user_study.py are implemented and verified on synthetic test fixtures; zero classmate data fabricated."
+  },
+  "figures": [
+    "eval/results/figures/fig1_hpo_validation.png",
+    "eval/results/figures/fig2_routing_comparison.png",
+    "eval/results/figures/fig3_selective_accuracy.png",
+    "eval/results/figures/fig4_draft_checks_breakdown.png"
+  ]
+}
