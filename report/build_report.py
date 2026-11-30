@@ -483,45 +483,40 @@ Manea Alblooshi &mdash; MAAI7102 Software Engineering and Programming (Fall 2026
 
 <h2 class="abstract-heading">Abstract</h2>
 <p>
-Customer support teams face a dual bottleneck: supervised ticket classifiers break whenever a
-client changes queues or policies, while agents still spend most of their time searching past
-resolutions and drafting policy-compliant replies. This project delivers <b>Complaint Router &amp;
-Agent Copilot</b>, a configurable, human-in-the-loop web application that turns client queues and
-policy rules into versioned YAML files rather than training data. Incoming tickets pass through a
-four-stage pipeline&mdash;<b>Route</b> (batched zero-shot TypeSafe AI Jev-1.14 with automatic
+Support teams lose time twice: supervised ticket routers break whenever a client changes queues,
+while agents still spend minutes per ticket searching past fixes and policy limits. <b>Complaint
+Router &amp; Agent Copilot</b> converts client queues and resolution rules from training sets
+into YAML files across a four-stage pipeline: <b>Route</b> (zero-shot TypeSafe AI Jev-1.14 with
 GPT-4o-mini JSON fallback and low-confidence review gating), <b>Recall</b> (PostgreSQL +
-<code>pgvector</code> HNSW dense BGE-small + BM25 hybrid retrieval), <b>Draft</b> (policy-grounded
-LLM synthesis), and <b>Check &amp; Send Gate</b> (independent Jev 4-question verification layered
-with deterministic Python policy rules and an atomic HTTP <code>409</code> stale-hash guard).
-Evaluated under a fair equal-budget validation HPO protocol on frozen synthetic splits (n=400),
-real-world Twitter complaints (n=50), and a 120-draft safety benchmark (total live API spend
-${total_spend:.4f}), zero-shot Jev-1.14 leads all models on real tweets with
-<b>{_fmt_f3(jev5.get("macro_f1"))} Macro-F1</b> ({_fmt_pct(jev5.get("acc_above_tau"))} auto-routed
-accuracy) versus {_fmt_f3(svc5["macro_f1"])} for supervised TF-IDF+CalLinearSVC, dense retrieval
-achieves {_fmt_pct(rec_sel["hit_at_3"])} Hit@3, and combined verification catches
+<code>pgvector</code> HNSW BGE-small + BM25 search), <b>Draft</b> (policy-grounded LLM synthesis),
+and <b>Check &amp; Send Gate</b> (Jev 4-question verifier plus deterministic Python policy guards
+and an atomic HTTP <code>409</code> stale-hash lock). Evaluated under equal-budget validation HPO
+on frozen synthetic tickets (n=400), real inbound tweets (n=50), and 120 control drafts (total
+live spend ${total_spend:.4f}), supervised TF-IDF+CalLinearSVC leads in-domain synthetic splits
+(<b>{_fmt_f3(svc4["macro_f1"])}</b> vs. Jev <b>{_fmt_f3(jev4.get("macro_f1"))}</b> Macro-F1), but
+collapses under real domain shift where zero-shot Jev leads all models
+(<b>{_fmt_f3(jev5.get("macro_f1"))}</b> vs. {_fmt_f3(svc5["macro_f1"])} Macro-F1;
+{_fmt_pct(jev5.get("acc_above_tau"))} auto-routed accuracy); recall hits
+{_fmt_pct(rec_sel["hit_at_3"])} Hit@3, and combined verification catches
 <b>{_fmt_pct(comb_tpr)}</b> of flawed drafts at <b>{_fmt_pct(comb_fpr)}</b> false alarms.
 </p>
 
 <h2>1. Motivation and objectives</h2>
 <p>
-Enterprise support routing is traditionally built as a supervised text-classification model tied
-to a fixed company taxonomy. Whenever an organization adds a product line, merges departments, or
-onboards a new tenant, teams must relabel thousands of tickets and retrain before deployment.
-Moreover, routing solves only the first seconds of handling time; agents still manually search
-historical tickets, verify refund/deadline policy limits, and draft responses from scratch. Purely
-generative LLM workflows introduce the opposite risk: unverified hallucinations, violated refund
-caps, opaque latency/cost, and overconfident scores.
+Without configurable automation, three stakeholders pay a recurring cost: team leads lose weeks
+relabeling tickets and retraining classifiers whenever product lines or departments change; support
+agents waste handling minutes searching scattered ticket histories and checking refund tiers before
+typing; and unverified LLM replies risk unauthorized payouts or SLA commitments that directly cost
+the company.
 </p>
 <p>
-The objective of this project is to build a production-structured, reproducible, zero-code
-configurable <b>Complaint Router &amp; Agent Copilot</b> that keeps a human agent in control of
-every sent reply. Concrete targets from the approved proposal are: (1) zero-code client onboarding
-via YAML taxonomies and Markdown policies; (2) calibrated zero-shot routing with a Team-Lead Review
-Queue below &tau;<sub>route</sub> and automatic LLM fallback during decision-model outages;
-(3) top-3 historical case recall targeting Hit@3 &ge; 85%; (4) independent draft verification
-catching &ge; 80% of flawed drafts at &le; 10% false-alarm rate, enforced by a stale-hash send
-gate; and (5) a blinded, counterbalanced A/B <code>/study</code> mode targeting &ge; 40%
-handling-time reduction without quality loss.
+Our objective is a reproducible, YAML-driven <b>Complaint Router &amp; Agent Copilot</b> where human
+agents approve every outgoing message. Concrete proposal targets are: (1) zero-code client
+onboarding via YAML taxonomies and Markdown policies; (2) calibrated zero-shot routing with
+Team-Lead Review below &tau;<sub>route</sub> and automatic LLM fallback; (3) top-3 historical recall
+targeting Hit@3 &ge; 85%; (4) draft checks catching &ge; 80% of flawed replies at &le; 10% false
+alarms behind a stale-hash send lock; and (5) a blinded A/B <code>/study</code> runner targeting
+&ge; 40% faster handling without quality loss.
 </p>
 
 <h2>2. Architecture and implementation</h2>
@@ -600,14 +595,17 @@ project proposal.</p>
 
 <h2>3. Testing, evaluation and results</h2>
 <p>
-<b>Data hygiene and equal-budget HPO:</b> From pinned
+<b>Evaluation design, metrics &amp; equal-budget HPO:</b> From pinned
 <code>Tobi-Bueck/customer-support-tickets</code> (SHA-256 verified), exact-text deduplication
 precedes a stratified 70/15/15 split (seed 42): <code>case_store</code> (9,608), <code>val</code>
-(2,059), frozen <code>test</code> (2,059), and balanced <code>test_eval_400</code> (50/queue). All
-HPO ran strictly on <code>val</code> (24 configs per local model; live Jev &tau;<sub>route</sub>
-on 160 stratified val rows and &tau;<sub>check</sub> on 20 disjoint validation drafts; hybrid
-&alpha; &isin; &#123;0, 0.25, 0.5, 0.75, 1&#125; on 400 val rows; Appendix A). Frozen test splits
-were evaluated once using locked hyperparameters.
+(2,059), frozen <code>test</code> (2,059), and balanced <code>test_eval_400</code> (50/queue). We
+track two headline routing metrics computed directly on queue predictions: <b>Macro-F1</b>
+(unweighted per-queue mean so rare urgent queues like Outages weigh equally with frequent billing
+tickets) and <b>Selective Accuracy above &tau;<sub>route</sub></b> (accuracy on auto-routed calls
+when low-confidence complaints divert to human review), paired with flawed-draft <b>TPR / FPR</b>
+for safety checks. All HPO ran strictly on <code>val</code> (24 configs per local model; Jev
+&tau;<sub>route</sub> on 160 val tickets and &tau;<sub>check</sub> on 20 disjoint drafts;
+retrieval &alpha; on 400 val rows; Appendix A) before evaluating frozen test splits once.
 </p>
 
 <table>
@@ -699,21 +697,21 @@ guard. Complete setup, API specs, and troubleshooting are in <code>README.md</co
 </p>
 <pre class="code-block">git clone {GITHUB_URL}.git
 cd complaint-router-copilot &amp;&amp; docker compose up -d --build --wait
-PROVIDER_MODE=stub uv run pytest -v           # Offline tests ($0, 48 pass)
-uv run --extra eval python -m eval.run_eval   # Frozen eval (+ --live)</pre>
+PROVIDER_MODE=stub uv run pytest -v    # 48 offline tests ($0)
+uv run --extra eval python -m eval.run_eval  # Frozen eval (+ --live)</pre>
 
 <h2>5. Conclusion</h2>
 <p>
-Complaint Router &amp; Agent Copilot demonstrates that expressing client queues and policies as
-YAML configuration, combining calibrated zero-shot decision models with <code>pgvector</code> case
-recall, and enforcing layered Jev + deterministic policy checks before an atomic human send gate
-yields a maintainable, auditable support workbench. Live evaluation proved two core insights:
-(1) zero-shot Jev-1.14 dramatically outperforms supervised TF-IDF on real-world Twitter complaints
-(0.754 vs. 0.205 Macro-F1; 84.2% auto-routed accuracy) while running 2.4&times; faster and cheaper
-than GPT-4o-mini with calibrated review gating; and (2) layered Jev + <code>policy_rules.py</code>
-verification catches 100% of flawed drafts at 0% false alarms. Honest gaps&mdash;recall Hit@3 at
-78.0% on noisy synthetic B2B tickets and pending live classmate <code>/study</code>
-sessions&mdash;define clear next steps before production pilot.
+Expressing client queues and rules as YAML configuration, pairing zero-shot decision models with
+<code>pgvector</code> recall, and gating drafts with deterministic checks yields an auditable
+workbench. Evaluation established two results: (1) supervised TF-IDF+CalLinearSVC leads synthetic
+in-domain tickets ({_fmt_f3(svc4["macro_f1"])} vs. Jev {_fmt_f3(jev4.get("macro_f1"))} Macro-F1),
+whereas zero-shot Jev-1.14 dominates real tweets under domain shift ({_fmt_f3(jev5.get("macro_f1"))}
+vs. {_fmt_f3(svc5["macro_f1"])}; 84.2% auto-routed accuracy at 2.4&times; lower latency/cost than
+GPT-4o-mini); and (2) combined Jev + <code>policy_rules.py</code> catches 100% of flawed drafts at
+0% false alarms. Thus clients can deploy zero-shot YAML immediately and layer tuned supervised
+models as client labels accumulate. Honest gaps&mdash;78.0% Hit@3 recall and pending live
+<code>/study</code> sessions&mdash;define clear next steps.
 </p>
 """
 

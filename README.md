@@ -5,6 +5,18 @@
 
 ---
 
+## Quick Start ($0 Offline — No API Keys Required)
+
+```bash
+git clone https://github.com/manea/complaint-router-copilot.git && cd complaint-router-copilot
+uv sync --frozen && PROVIDER_MODE=stub uv run pytest -v      # Verify 48 offline tests ($0)
+docker compose up -d --build --wait                           # Full UI http://localhost:3000 + API :8000
+```
+
+> Or run without Docker using two local terminals (`PROVIDER_MODE=stub SEED_DEMO_TICKETS=true uv run uvicorn complaint_router.api:app --port 8000` and `cd frontend && npm ci && npm run dev`).
+
+---
+
 ## 1. Overview
 
 **Complaint Router & Agent Copilot** is a configurable, human-in-the-loop customer support workbench that turns client-specific queues and policies from training data into YAML configuration:
