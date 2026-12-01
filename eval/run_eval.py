@@ -44,6 +44,7 @@ from eval.hpo_baselines import (
     bge_embed_texts,
     build_prototype_texts,
     build_trained_pipeline,
+    ensure_processed_splits,
     evaluate_hybrid_retrieval,
     get_or_build_bge_cache,
     git_head_sha,
@@ -171,6 +172,7 @@ def evaluate_live_providers(
     llm_model: OpenRouterDraftLLM | None,
     *,
     tau_route: float,
+    llm_tau_route: float = 0.70,
     max_budget_usd: float = 10.00,
     max_workers: int = 1,
     seed: int = DEFAULT_SEED,
@@ -248,7 +250,7 @@ def evaluate_live_providers(
             y_true,
             llm_preds,
             llm_confs,
-            0.70,
+            llm_tau_route,
             llm_lats,
             spend["llm"],
             client.queue_ids,
@@ -414,12 +416,20 @@ def _plot_figures(hpo: dict[str, Any], eval_data: dict[str, Any]) -> list[str]:
     xlabels = [m[1] for m in local_hpo_keys]
     if "jev_live_typesafe_1_14" in r_hpo:
         jv = r_hpo["jev_live_typesafe_1_14"]["best_val_macro_f1"]
-        ax1.scatter([3], [jv], color=C_PURPLE, edgecolor="black", s=75, marker="D", zorder=5)
-        ax1.text(3, jv + 0.03, f"{jv:.3f}", ha="center", fontsize=8.3, fontweight="bold")
-        xticks.append(3)
+        xi = len(xticks)
+        ax1.scatter([xi], [jv], color=C_PURPLE, edgecolor="black", s=75, marker="D", zorder=5)
+        ax1.text(xi, jv + 0.03, f"{jv:.3f}", ha="center", fontsize=8.3, fontweight="bold")
+        xticks.append(xi)
         xlabels.append("Jev-1.14\n(val n=160)")
+    if "openrouter_llm_fallback_live" in r_hpo:
+        lv = r_hpo["openrouter_llm_fallback_live"]["best_val_macro_f1"]
+        xi = len(xticks)
+        ax1.scatter([xi], [lv], color=C_VERMILION, edgecolor="black", s=75, marker="s", zorder=5)
+        ax1.text(xi, lv + 0.03, f"{lv:.3f}", ha="center", fontsize=8.3, fontweight="bold")
+        xticks.append(xi)
+        xlabels.append("GPT-4o-mini\n(val n=160)")
     ax1.set_xticks(xticks)
-    ax1.set_xticklabels(xlabels)
+    ax1.set_xticklabels(xlabels, fontsize=7.6)
     ax1.set_ylim(0.0, 1.0)
     ax1.set_ylabel("Validation Macro-F1")
     ax1.set_title("A. Equal-Budget Routing HPO & Val Calibration")
@@ -625,6 +635,7 @@ def run_frozen_eval(
     max_budget_usd: float = 10.00,
     seed: int = DEFAULT_SEED,
 ) -> dict[str, Any]:
+    ensure_processed_splits(seed=seed)
     hpo_path = RESULTS_DIR / "hpo_runs.json"
     if not hpo_path.exists():
         raise FileNotFoundError(f"{hpo_path} not found; run eval/hpo_baselines.py first.")
@@ -722,6 +733,11 @@ def run_frozen_eval(
         jev_cfg = hpo["routing_hpo"]["jev_live_typesafe_1_14"]["best_config"]
         jev_tau_route = float(jev_cfg["tau_route"])
         jev_tau_check = float(jev_cfg["tau_check"])
+    llm_tau_route = 0.70
+    if "openrouter_llm_fallback_live" in hpo["routing_hpo"]:
+        llm_tau_route = float(
+            hpo["routing_hpo"]["openrouter_llm_fallback_live"]["best_config"]["tau_route"]
+        )
 
     if live:
         api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
@@ -735,8 +751,8 @@ def run_frozen_eval(
         )
 
         print(
-            f"2/4 Evaluating LIVE Jev + GPT-4o-mini on frozen test_eval_400 "
-            f"(tau={jev_tau_route})..."
+            f"2/4 Evaluating LIVE Jev (tau={jev_tau_route}) + GPT-4o-mini (tau={llm_tau_route}) "
+            f"on frozen test_eval_400..."
         )
         live_400 = evaluate_live_providers(
             test_eval_400,
@@ -744,6 +760,7 @@ def run_frozen_eval(
             jev_live_client,
             llm_live_client,
             tau_route=jev_tau_route,
+            llm_tau_route=llm_tau_route,
             max_budget_usd=max(0.0, max_budget_usd - live_spend_usd),
             max_workers=8,
             seed=seed,
@@ -758,6 +775,7 @@ def run_frozen_eval(
             jev_live_client,
             llm_live_client,
             tau_route=jev_tau_route,
+            llm_tau_route=llm_tau_route,
             max_budget_usd=max(0.0, max_budget_usd - live_spend_usd),
             max_workers=8,
             seed=seed,

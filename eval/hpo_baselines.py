@@ -47,6 +47,7 @@ from sklearn.svm import LinearSVC
 from complaint_router.policy_rules import check_draft_policy_rules
 from complaint_router.providers.embeddings import tokenize_for_retrieval
 from complaint_router.providers.jev import JevDecisionModel
+from complaint_router.providers.openrouter_llm import OpenRouterDraftLLM
 from complaint_router.taxonomy import ClientConfig, TaxonomyRegistry
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -261,6 +262,24 @@ def load_jsonl(path: Path) -> list[dict[str, Any]]:
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+def ensure_processed_splits(seed: int = DEFAULT_SEED) -> None:
+    """Auto-prepare gitignored processed splits on a clean clone if any split is missing."""
+    required = (
+        PROCESSED_DIR / "case_store.jsonl",
+        PROCESSED_DIR / "val.jsonl",
+        PROCESSED_DIR / "test_eval_400.jsonl",
+    )
+    if all(p.exists() for p in required):
+        return
+    print(
+        "Processed splits missing under data/processed/ (gitignored); "
+        "bootstrapping via scripts/data_prep.py..."
+    )
+    from scripts.data_prep import prepare_datasets
+
+    prepare_datasets(seed=seed)
 
 
 def git_head_sha() -> str:
@@ -726,6 +745,74 @@ def calibrate_jev_live_on_val(
     }
 
 
+def calibrate_llm_fallback_live_on_val(
+    val_rows: list[dict[str, Any]],
+    client: ClientConfig,
+    api_key: str,
+    *,
+    per_queue: int = 20,
+    max_budget_usd: float = 1.00,
+    seed: int = DEFAULT_SEED,
+    llm_client: OpenRouterDraftLLM | None = None,
+) -> dict[str, Any]:
+    """Calibrate live GPT-4o-mini fallback tau_route on the identical 160-row val subset."""
+    llm = llm_client or OpenRouterDraftLLM(
+        api_key=api_key, model_id="openai/gpt-4o-mini", max_retries=4
+    )
+    sub_idx = stratified_subset_indices(val_rows, per_queue=per_queue, seed=seed)
+    sub_rows = [val_rows[i] for i in sub_idx]
+
+    lock = threading.Lock()
+    spend = {"usd": 0.0}
+    results_by_idx: dict[int, tuple[str, float, float, float]] = {}
+
+    def _route_one(i: int, row: dict[str, Any]) -> tuple[int, str, float, float, float]:
+        with lock:
+            if spend["usd"] >= max_budget_usd:
+                raise RuntimeError(f"LLM fallback val calibration exceeded ${max_budget_usd:.2f}")
+        try:
+            res = llm.fallback_route(str(row["subject"]), str(row["body"]), client)
+            with lock:
+                spend["usd"] += res.estimated_cost_usd
+            return i, res.queue, res.queue_confidence, res.latency_ms, res.estimated_cost_usd
+        except Exception:
+            return i, "__parse_error__", 0.0, 0.0, 0.0
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futs = [pool.submit(_route_one, i, r) for i, r in enumerate(sub_rows)]
+        for fut in as_completed(futs):
+            i, q, conf, lat, cost = fut.result()
+            results_by_idx[i] = (q, conf, lat, cost)
+
+    y_true = [str(r["queue"]) for r in sub_rows]
+    y_pred = [results_by_idx[i][0] for i in range(len(sub_rows))]
+    confs = np.asarray([results_by_idx[i][1] for i in range(len(sub_rows))], dtype=float)
+    lats = [results_by_idx[i][2] for i in range(len(sub_rows))]
+    cal_spend = sum(results_by_idx[i][3] for i in range(len(sub_rows)))
+
+    val_acc = round(float(accuracy_score(y_true, y_pred)), 4)
+    val_mf1 = round(float(f1_score(y_true, y_pred, average="macro", zero_division=0)), 4)
+    tau_grid = [0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95]
+    best_tau, tau_sweep = tune_confidence_threshold(y_true, y_pred, confs, tau_grid)
+
+    return {
+        "model_family": "openrouter_llm_fallback_live",
+        "search_method": "threshold_grid_search_on_val",
+        "n_val_route_rows": len(sub_rows),
+        "n_configs": len(tau_grid),
+        "best_config": {
+            "model_id": llm.model_id,
+            "tau_route": best_tau,
+        },
+        "best_val_accuracy": val_acc,
+        "best_val_macro_f1": val_mf1,
+        "p50_latency_ms": round(float(np.percentile(lats, 50)), 2) if lats else 0.0,
+        "p95_latency_ms": round(float(np.percentile(lats, 95)), 2) if lats else 0.0,
+        "total_cal_spend_usd": round(cal_spend, 6),
+        "tau_sweep": tau_sweep,
+    }
+
+
 def evaluate_hybrid_retrieval(
     case_store: list[dict[str, Any]],
     store_vecs: np.ndarray,
@@ -801,6 +888,7 @@ def stratified_subset_indices(
 def run_hpo(
     *, live: bool = False, max_budget_usd: float = 2.00, seed: int = DEFAULT_SEED
 ) -> dict[str, Any]:
+    ensure_processed_splits(seed=seed)
     case_store = load_jsonl(PROCESSED_DIR / "case_store.jsonl")
     val_rows = load_jsonl(PROCESSED_DIR / "val.jsonl")
     test_eval_400 = load_jsonl(PROCESSED_DIR / "test_eval_400.jsonl")
@@ -843,12 +931,24 @@ def run_hpo(
         api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
         if not api_key or api_key == "your_key_here":
             raise RuntimeError("--live requested for HPO but OPENROUTER_API_KEY is unset.")
-        print("5/5 Calibrating live Jev tau_route (160 val rows) & tau_check (20 val drafts)...")
+        print("5/6 Calibrating live Jev tau_route (160 val rows) & tau_check (20 val drafts)...")
         jev_cal = calibrate_jev_live_on_val(
             val_rows, client, api_key, per_queue=20, max_budget_usd=max_budget_usd, seed=seed
         )
         routing_hpo["jev_live_typesafe_1_14"] = jev_cal
         live_spend = float(jev_cal["total_cal_spend_usd"])
+
+        print("6/6 Calibrating live GPT-4o-mini fallback tau_route (160 val rows)...")
+        llm_cal = calibrate_llm_fallback_live_on_val(
+            val_rows,
+            client,
+            api_key,
+            per_queue=20,
+            max_budget_usd=max(0.0, max_budget_usd - live_spend),
+            seed=seed,
+        )
+        routing_hpo["openrouter_llm_fallback_live"] = llm_cal
+        live_spend += float(llm_cal["total_cal_spend_usd"])
 
     summary = {
         "generated_at": datetime.now(UTC).isoformat(),
@@ -861,6 +961,7 @@ def run_hpo(
             "val": len(val_rows),
             "val_recall_subset": len(val_sub_rows),
             "val_jev_cal_subset": 160 if live else 0,
+            "val_llm_cal_subset": 160 if live else 0,
             "val_draft_cal_subset": len(_VAL_DRAFT_CAL_SET) if live else 0,
             "test_touched": False,
         },
@@ -917,6 +1018,12 @@ def run_hpo(
             f", Jev live val F1={jc['best_val_macro_f1']:.4f} "
             f"(acc={jc['best_val_accuracy']:.4f}, tau_route={jc['best_config']['tau_route']}, "
             f"tau_check={jc['best_config']['tau_check']}, spend=${jc['total_cal_spend_usd']:.4f})"
+        )
+    if "openrouter_llm_fallback_live" in routing_hpo:
+        lc = routing_hpo["openrouter_llm_fallback_live"]
+        jev_note += (
+            f", GPT-4o-mini live val F1={lc['best_val_macro_f1']:.4f} "
+            f"(tau_route={lc['best_config']['tau_route']}, spend=${lc['total_cal_spend_usd']:.4f})"
         )
     print(
         f"HPO complete -> BGE zero-shot val F1={bge_res['best_val_macro_f1']:.4f}, "

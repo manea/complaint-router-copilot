@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import httpx
 import pytest
+from eval import hpo_baselines
+from eval.hpo_baselines import calibrate_llm_fallback_live_on_val, ensure_processed_splits
 from eval.run_eval import (
     BudgetExceededError,
     bootstrap_metric_ci,
@@ -136,10 +138,19 @@ def test_live_eval_harness_with_mock_transport_and_budget_guard(settings: Settin
     )
 
     out = evaluate_live_providers(
-        sample_rows, client, jev, llm, tau_route=0.70, max_budget_usd=2.00, seed=42
+        sample_rows,
+        client,
+        jev,
+        llm,
+        tau_route=0.70,
+        llm_tau_route=0.90,
+        max_budget_usd=2.00,
+        seed=42,
     )
     assert out["jev_live"]["n"] == 2
     assert out["openrouter_llm_fallback_live"]["n"] == 2
+    assert out["openrouter_llm_fallback_live"]["tau_route"] == 0.90
+    assert out["openrouter_llm_fallback_live"]["coverage"] == 0.0
     assert out["total_live_spend_usd"] == pytest.approx(0.0022, abs=1e-6)
 
     # Hard budget guard triggers immediately when cap is exceeded
@@ -147,6 +158,64 @@ def test_live_eval_harness_with_mock_transport_and_budget_guard(settings: Settin
         evaluate_live_providers(
             sample_rows, client, jev, llm, tau_route=0.70, max_budget_usd=0.0008, seed=42
         )
+
+
+def test_calibrate_llm_fallback_live_on_val_with_mock_transport(settings: Settings) -> None:
+    client = TaxonomyRegistry(settings.configs_dir).get("acme_support")
+    val_rows = [
+        {"subject": f"Billing #{i}", "body": "Charged twice on invoice.", "queue": q}
+        for q in client.queue_ids
+        for i in range(3)
+    ]
+
+    def llm_ok(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "openai/gpt-4o-mini",
+                "choices": [
+                    {
+                        "message": {
+                            "content": (
+                                '{"queue":"billing_and_payments","confidence":0.88,'
+                                '"priority":"high","escalate":false}'
+                            )
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 180, "completion_tokens": 25, "cost": 0.0002},
+            },
+        )
+
+    llm = OpenRouterDraftLLM(
+        api_key="dummy-unit-test-token",
+        http_client=httpx.Client(transport=httpx.MockTransport(llm_ok)),
+        sleep_fn=lambda _: None,
+    )
+    cal = calibrate_llm_fallback_live_on_val(
+        val_rows, client, "dummy-unit-test-token", per_queue=2, seed=42, llm_client=llm
+    )
+    assert cal["model_family"] == "openrouter_llm_fallback_live"
+    assert cal["n_val_route_rows"] == len(client.queue_ids) * 2
+    assert cal["n_configs"] == 7
+    assert cal["best_config"]["tau_route"] in {0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95}
+
+
+def test_ensure_processed_splits_triggers_prepare_when_missing(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts import data_prep
+
+    called = {"seed": None}
+
+    def fake_prepare(*, seed: int = 42) -> dict[str, object]:
+        called["seed"] = seed
+        return {}
+
+    monkeypatch.setattr(hpo_baselines, "PROCESSED_DIR", tmp_path)
+    monkeypatch.setattr(data_prep, "prepare_datasets", fake_prepare)
+    ensure_processed_splits(seed=42)
+    assert called["seed"] == 42
 
 
 def test_bootstrap_metric_ci_bounds() -> None:

@@ -26,6 +26,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MAPPING_PATH = REPO_ROOT / "configs" / "queue_mapping.yaml"
+CLIENT_CONFIG_PATH = REPO_ROOT / "configs" / "clients" / "acme_support.yaml"
 RAW_PATH = REPO_ROOT / "data" / "raw" / "tobi_bueck_5_2_50.csv"
 PROCESSED_DIR = REPO_ROOT / "data" / "processed"
 SAMPLES_DIR = REPO_ROOT / "data" / "samples"
@@ -272,9 +273,31 @@ def prepare_datasets(seed: int = DEFAULT_SEED) -> dict[str, Any]:
     for r in val_split:
         val_by_q[r["queue"]].append(r)
 
-    # 3 resolved cases per queue (24 total) from case_store
+    # 3 clean, keyword-relevant resolved cases per queue (24 total) from case_store
+    client_cfg = yaml.safe_load(CLIENT_CONFIG_PATH.read_text(encoding="utf-8"))
+    queue_keywords: dict[str, list[str]] = {
+        str(q["id"]): [str(kw).lower() for kw in q.get("keywords", [])]
+        for q in client_cfg.get("queues", [])
+    }
+
+    def _sample_case_rank(rec: dict[str, Any], queue_id: str) -> tuple[int, int, int, str]:
+        combined = f"{rec['subject']} {rec['body']} {rec['resolution']}"
+        has_placeholder = (
+            "<" in combined
+            or ">" in combined
+            or "\\n" in combined
+            or '"name"' in combined.lower()
+            or "[" in str(rec["resolution"])
+            or "]" in str(rec["resolution"])
+        )
+        is_ascii = combined.isascii()
+        subj_body = f"{rec['subject']} {rec['body']}".lower()
+        kw_hits = sum(1 for kw in queue_keywords.get(queue_id, []) if kw in subj_body)
+        return (0 if has_placeholder else 1, 1 if is_ascii else 0, kw_hits, str(rec["case_id"]))
+
     for q in sorted(store_by_q):
-        sample_cases.extend(store_by_q[q][:3])
+        ranked = sorted(store_by_q[q], key=lambda r: _sample_case_rank(r, q), reverse=True)
+        sample_cases.extend(ranked[:3])
 
     # 20 sample tickets from val (2-3 per queue, strictly never from frozen test)
     quotas = [3, 3, 3, 3, 2, 2, 2, 2]
