@@ -132,3 +132,23 @@ def test_twitter_50_real_complaints_benchmark(settings) -> None:
     for r in rows:
         assert r["source_dataset"] == "SunidhiSriram/twcs"
         assert len(r["message"]) >= 50
+
+
+def test_study_tickets_8_balanced_and_disjoint_from_test_and_cases(settings) -> None:
+    study = _load_jsonl(REPO_ROOT / "data" / "samples" / "study_tickets_8.jsonl")
+    cases = _load_jsonl(REPO_ROOT / "data" / "samples" / "resolved_cases.jsonl")
+    samples = _load_jsonl(REPO_ROOT / "data" / "samples" / "sample_tickets.jsonl")
+
+    assert len(study) == 8
+    assert Counter(r["block"] for r in study) == {"A": 4, "B": 4}
+    valid_queues = set(TaxonomyRegistry(settings.configs_dir).get("acme_support").queue_ids)
+    assert {r["expected_queue"] for r in study} == valid_queues
+
+    study_hashes = {r["text_hash"] for r in study}
+    assert study_hashes.isdisjoint({r["text_hash"] for r in cases})
+    assert study_hashes.isdisjoint({r["text_hash"] for r in samples})
+
+    test_path = REPO_ROOT / "data" / "processed" / "test.jsonl"
+    if test_path.exists():
+        test_rows = _load_jsonl(test_path)
+        assert study_hashes.isdisjoint({r["text_hash"] for r in test_rows})

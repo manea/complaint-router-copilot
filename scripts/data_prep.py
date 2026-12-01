@@ -315,13 +315,55 @@ def prepare_datasets(seed: int = DEFAULT_SEED) -> dict[str, Any]:
                 }
             )
 
+    # 8 clean, balanced study tickets from val (4 Block A + 4 Block B, 1 per queue)
+    used_sample_hashes = {r["text_hash"] for r in sample_tickets}
+
+    def _study_rank(rec: dict[str, Any], queue_id: str) -> tuple[int, int, int, int, str]:
+        p = _sample_case_rank(rec, queue_id)
+        body_len = len(str(rec["body"]))
+        good_len = 1 if 120 <= body_len <= 600 else 0
+        return (p[0], p[1], good_len, p[2], p[3])
+
+    block_a: list[dict[str, Any]] = []
+    block_b: list[dict[str, Any]] = []
+    for idx, q in enumerate(sorted(val_by_q)):
+        candidates = [r for r in val_by_q[q] if r["text_hash"] not in used_sample_hashes]
+        ranked_study = sorted(
+            candidates or val_by_q[q],
+            key=lambda r, qid=q: _study_rank(r, qid),
+            reverse=True,
+        )
+        chosen = ranked_study[0]
+        target_block = block_a if idx % 2 == 0 else block_b
+        block_label = "A" if idx % 2 == 0 else "B"
+        slot_num = len(target_block) + 1
+        target_block.append(
+            {
+                "study_slot": f"{block_label}{slot_num}",
+                "block": block_label,
+                "sample_id": chosen["case_id"],
+                "client_id": "acme_support",
+                "subject": chosen["subject"],
+                "message": chosen["body"],
+                "expected_queue": chosen["queue"],
+                "expected_priority": chosen["priority"],
+                "text_hash": chosen["text_hash"],
+            }
+        )
+    study_tickets = block_a + block_b
+
     _assert_disjoint(sample_cases, test_split, "sample_cases vs test")
     _assert_disjoint(sample_cases, val_split, "sample_cases vs val")
     sample_ticket_hashes = {r["text_hash"] for r in sample_tickets}
     assert not (sample_ticket_hashes & {r["text_hash"] for r in test_split})
+    study_hashes = {r["text_hash"] for r in study_tickets}
+    assert not (study_hashes & {r["text_hash"] for r in test_split})
+    assert not (study_hashes & {r["text_hash"] for r in sample_cases})
+    assert not (study_hashes & sample_ticket_hashes)
 
     _write_jsonl(SAMPLES_DIR / "resolved_cases.jsonl", sample_cases)
     _write_jsonl(SAMPLES_DIR / "sample_tickets.jsonl", sample_tickets)
+    _write_jsonl(SAMPLES_DIR / "study_tickets_8.jsonl", study_tickets)
     _write_jsonl(SAMPLES_DIR / "telecom_cases.jsonl", _telecom_sample_cases())
 
     manifest = {
@@ -359,6 +401,7 @@ def prepare_datasets(seed: int = DEFAULT_SEED) -> dict[str, Any]:
         "committed_samples": {
             "resolved_cases": len(sample_cases),
             "sample_tickets": len(sample_tickets),
+            "study_tickets": len(study_tickets),
             "telecom_cases": len(_telecom_sample_cases()),
         },
     }

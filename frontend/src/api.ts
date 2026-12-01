@@ -1,4 +1,10 @@
 import type {
+  BlindStudyGradeListResponse,
+  BlindStudyGradeRequest,
+  BlindStudyGradeResponse,
+  BlindTwitterAnnotateRequest,
+  BlindTwitterAnnotateResponse,
+  BlindTwitterListResponse,
   ClientSummary,
   DraftCheckResponse,
   DraftResponse,
@@ -6,6 +12,7 @@ import type {
   ReviewDecisionRequest,
   SendDraftRequest,
   SendDraftResponse,
+  StudyAdminSummary,
   StudyBlindedExportRow,
   StudyItemOut,
   StudySessionCreate,
@@ -171,4 +178,38 @@ export function exportBlindedStudy(sessionId: string): Promise<StudyBlindedExpor
   return requestJson<StudyBlindedExportRow[]>(
     `/study/sessions/${encodeURIComponent(sessionId)}/export`,
   );
+}
+
+export function listBlindStudyItems(graderId: string): Promise<BlindStudyGradeListResponse> {
+  return requestJson<BlindStudyGradeListResponse>(
+    `/grade/study/items?grader_id=${encodeURIComponent(graderId)}`,
+  );
+}
+
+export function submitBlindStudyGrade(
+  payload: BlindStudyGradeRequest,
+): Promise<BlindStudyGradeResponse> {
+  return requestJson<BlindStudyGradeResponse>("/grade/study", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listBlindTwitterItems(annotatorId: string): Promise<BlindTwitterListResponse> {
+  return requestJson<BlindTwitterListResponse>(
+    `/grade/twitter/items?annotator_id=${encodeURIComponent(annotatorId)}`,
+  );
+}
+
+export function submitBlindTwitterAnnotation(
+  payload: BlindTwitterAnnotateRequest,
+): Promise<BlindTwitterAnnotateResponse> {
+  return requestJson<BlindTwitterAnnotateResponse>("/grade/twitter", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getStudyAdminSummary(): Promise<StudyAdminSummary> {
+  return requestJson<StudyAdminSummary>("/study/admin/summary");
 }

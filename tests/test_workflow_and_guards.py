@@ -403,3 +403,115 @@ def test_cors_origins_setting_enforces_configured_origins(
     assert allowed.headers.get("access-control-allow-origin") == "https://app.example.com"
     disallowed = tc.get("/health", headers={"Origin": "https://evil.example.net"})
     assert "access-control-allow-origin" not in disallowed.headers
+
+
+def test_blind_grading_and_twitter_annotation_endpoints_strip_labels(client: TestClient) -> None:
+    s = client.post(
+        "/study/sessions",
+        json={"participant_id": "P-BLIND", "client_id": "acme_support", "num_tickets": 2},
+    )
+    assert s.status_code == 201
+    sid = s.json()["session_id"]
+
+    for _ in range(2):
+        item = client.get(f"/study/sessions/{sid}/next").json()
+        sub = client.post(
+            f"/study/sessions/{sid}/submit",
+            json={
+                "item_index": item["item_index"],
+                "reply_text": "We checked your account and will resolve this issue promptly.",
+                "handling_time_ms": 18_000,
+                "draft_hash": item["draft_hash"],
+            },
+        )
+        assert sub.status_code == 200
+
+    grade_list = client.get("/grade/study/items", params={"grader_id": "G2"})
+    assert grade_list.status_code == 200
+    g_data = grade_list.json()
+    assert g_data["total_items"] == 2
+    assert g_data["graded_count"] == 0
+    assert "Auto-refund" in g_data["policy_summary"]
+    for item in g_data["items"]:
+        for forbidden in ("condition", "participant_id", "session_order", "queue", "priority"):
+            assert forbidden not in item
+
+    first_blind_id = g_data["items"][0]["blind_id"]
+    save_grade = client.post(
+        "/grade/study",
+        json={
+            "blind_id": first_blind_id,
+            "grader_id": "G2",
+            "resolves_issue": 5,
+            "follows_policy": 5,
+            "tone": 4,
+        },
+    )
+    assert save_grade.status_code == 200
+
+    missing_grade = client.post(
+        "/grade/study",
+        json={
+            "blind_id": "BLIND-DOESNOTEXIST",
+            "grader_id": "G2",
+            "resolves_issue": 3,
+            "follows_policy": 3,
+            "tone": 3,
+        },
+    )
+    assert missing_grade.status_code == 404
+
+    tw_list = client.get("/grade/twitter/items", params={"annotator_id": "A2"})
+    assert tw_list.status_code == 200
+    tw_data = tw_list.json()
+    assert tw_data["total_items"] == 50
+    assert len(tw_data["queues"]) == 8
+    assert tw_data["annotated_count"] == 0
+    tweet_ids_int = [int(it["tweet_id"]) for it in tw_data["items"]]
+    assert tweet_ids_int != sorted(tweet_ids_int), "Tweets must be shuffled to prevent block leak"
+    for item in tw_data["items"]:
+        for forbidden in ("expected_queue", "expected_priority", "labelling_rationale"):
+            assert forbidden not in item
+
+    bad_queue = client.post(
+        "/grade/twitter",
+        json={
+            "tweet_id": tw_data["items"][0]["tweet_id"],
+            "annotator_id": "A2",
+            "assigned_queue": "not_a_real_queue",
+        },
+    )
+    assert bad_queue.status_code == 422
+
+    missing_tweet = client.post(
+        "/grade/twitter",
+        json={
+            "tweet_id": "99999999",
+            "annotator_id": "A2",
+            "assigned_queue": "billing_and_payments",
+        },
+    )
+    assert missing_tweet.status_code == 404
+
+    save_tw = client.post(
+        "/grade/twitter",
+        json={
+            "tweet_id": tw_data["items"][0]["tweet_id"],
+            "annotator_id": "A2",
+            "assigned_queue": tw_data["queues"][0]["id"],
+        },
+    )
+    assert save_tw.status_code == 200
+
+    admin = client.get("/study/admin/summary")
+    assert admin.status_code == 200
+    assert admin.json() == {
+        "total_sessions": 1,
+        "completed_sessions": 1,
+        "completed_items": 2,
+        "total_items": 2,
+        "study_graders_count": 1,
+        "study_grades_submitted": 1,
+        "twitter_annotators_count": 1,
+        "twitter_annotations_submitted": 1,
+    }

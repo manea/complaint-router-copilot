@@ -9,11 +9,18 @@ from complaint_router.config import Settings
 from complaint_router.providers.base import CaseRetriever, DecisionModel, DraftLLM
 from complaint_router.schemas import (
     AuditRecord,
+    BlindStudyGradeListResponse,
+    BlindStudyGradeRequest,
+    BlindStudyGradeResponse,
+    BlindTwitterAnnotateRequest,
+    BlindTwitterAnnotateResponse,
+    BlindTwitterListResponse,
     DraftCheckResponse,
     DraftResponse,
     ReviewDecisionRequest,
     SendDraftRequest,
     SendDraftResponse,
+    StudyAdminSummary,
     StudyBlindedExportRow,
     StudyItemOut,
     StudySessionCreate,
@@ -24,6 +31,7 @@ from complaint_router.schemas import (
     TicketStatus,
 )
 from complaint_router.services.copilot_service import (
+    BlindItemNotFoundError,
     CopilotService,
     StaleDraftHashError,
     StudySessionNotFoundError,
@@ -37,6 +45,7 @@ from complaint_router.services.router_service import (
 from complaint_router.taxonomy import TaxonomyRegistry
 
 __all__ = [
+    "BlindItemNotFoundError",
     "InvalidQueueError",
     "RouterCopilotService",
     "StaleDraftHashError",
@@ -119,3 +128,22 @@ class RouterCopilotService:
 
     def export_blinded_study_rows(self, session_id: str) -> list[StudyBlindedExportRow]:
         return self.copilot_service.export_blinded_study_rows(session_id)
+
+    def list_blind_study_grade_items(self, grader_id: str) -> BlindStudyGradeListResponse:
+        return self.copilot_service.list_blind_study_grade_items(grader_id)
+
+    def save_blind_study_grade(
+        self, payload: BlindStudyGradeRequest
+    ) -> BlindStudyGradeResponse:
+        return self.copilot_service.save_blind_study_grade(payload)
+
+    def list_blind_twitter_items(self, annotator_id: str) -> BlindTwitterListResponse:
+        return self.copilot_service.list_blind_twitter_items(annotator_id)
+
+    def save_blind_twitter_annotation(
+        self, payload: BlindTwitterAnnotateRequest
+    ) -> BlindTwitterAnnotateResponse:
+        return self.copilot_service.save_blind_twitter_annotation(payload)
+
+    def get_study_admin_summary(self) -> StudyAdminSummary:
+        return self.copilot_service.get_study_admin_summary()

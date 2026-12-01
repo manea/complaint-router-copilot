@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, fetchClients, fetchHealth, listTickets } from "./api";
+import { GradeView } from "./components/GradeView";
 import { NewTicketModal } from "./components/NewTicketModal";
 import { ReviewQueueView } from "./components/ReviewQueueView";
 import { StudyView } from "./components/StudyView";
@@ -183,6 +184,7 @@ export function App() {
             path="/study"
             element={<StudyView clients={clients} defaultClientId={selectedClientId} />}
           />
+          <Route path="/grade" element={<GradeView />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

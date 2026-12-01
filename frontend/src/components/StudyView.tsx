@@ -31,7 +31,7 @@ export function StudyView({ clients, defaultClientId }: StudyViewProps) {
   // Setup form state
   const [participantId, setParticipantId] = useState("P-01");
   const [clientId, setClientId] = useState(defaultClientId || "acme_support");
-  const [numTickets, setNumTickets] = useState(4);
+  const [numTickets, setNumTickets] = useState(6);
 
   // Active session state
   const [session, setSession] = useState<StudySessionStatus | null>(null);

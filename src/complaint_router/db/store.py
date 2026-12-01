@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -180,49 +181,85 @@ class SQLiteHybridStore:
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self.embedder: EmbeddingModel = embedder or HashEmbeddingModel()
         self.hybrid_alpha = hybrid_alpha
-        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(self.db_path, check_same_thread=False, timeout=15.0)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
 
     def _init_schema(self) -> None:
-        self._conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS resolved_cases (
-                case_id TEXT PRIMARY KEY,
-                client_id TEXT NOT NULL,
-                subject TEXT NOT NULL,
-                body TEXT NOT NULL,
-                resolution TEXT NOT NULL,
-                queue TEXT NOT NULL,
-                priority TEXT NOT NULL,
-                tags_json TEXT NOT NULL,
-                embedding_json TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS tickets (
-                ticket_id TEXT PRIMARY KEY,
-                client_id TEXT NOT NULL,
-                payload_json TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS audit_logs (
-                event_id TEXT PRIMARY KEY,
-                ticket_id TEXT NOT NULL,
-                client_id TEXT NOT NULL,
-                payload_json TEXT NOT NULL
-            );
-            """
-        )
-        self._conn.commit()
+        with self._lock:
+            if self.db_path != ":memory:":
+                self._conn.execute("PRAGMA journal_mode=WAL;")
+            self._conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS resolved_cases (
+                    case_id TEXT PRIMARY KEY,
+                    client_id TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    body TEXT NOT NULL,
+                    resolution TEXT NOT NULL,
+                    queue TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    tags_json TEXT NOT NULL,
+                    embedding_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS tickets (
+                    ticket_id TEXT PRIMARY KEY,
+                    client_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    event_id TEXT PRIMARY KEY,
+                    ticket_id TEXT NOT NULL,
+                    client_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS user_study_events (
+                    session_id TEXT NOT NULL,
+                    participant_id TEXT NOT NULL,
+                    client_id TEXT NOT NULL,
+                    session_order TEXT NOT NULL,
+                    item_index INTEGER NOT NULL,
+                    ticket_id TEXT NOT NULL,
+                    condition TEXT NOT NULL,
+                    blind_id TEXT PRIMARY KEY,
+                    reply_text TEXT,
+                    handling_time_ms INTEGER,
+                    submitted_at TEXT,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS study_rubric_grades (
+                    blind_id TEXT NOT NULL,
+                    grader_id TEXT NOT NULL,
+                    resolves_issue INTEGER NOT NULL,
+                    follows_policy INTEGER NOT NULL,
+                    tone INTEGER NOT NULL,
+                    graded_at TEXT NOT NULL,
+                    PRIMARY KEY (blind_id, grader_id)
+                );
+                CREATE TABLE IF NOT EXISTS twitter_annotations (
+                    tweet_id TEXT NOT NULL,
+                    annotator_id TEXT NOT NULL,
+                    assigned_queue TEXT NOT NULL,
+                    annotated_at TEXT NOT NULL,
+                    PRIMARY KEY (tweet_id, annotator_id)
+                );
+                """
+            )
+            self._conn.commit()
 
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            self._conn.close()
 
     def count(self, client_id: str | None = None) -> int:
-        if client_id is None:
-            row = self._conn.execute("SELECT COUNT(*) FROM resolved_cases").fetchone()
-        else:
-            row = self._conn.execute(
-                "SELECT COUNT(*) FROM resolved_cases WHERE client_id = ?", (client_id,)
-            ).fetchone()
+        with self._lock:
+            if client_id is None:
+                row = self._conn.execute("SELECT COUNT(*) FROM resolved_cases").fetchone()
+            else:
+                row = self._conn.execute(
+                    "SELECT COUNT(*) FROM resolved_cases WHERE client_id = ?", (client_id,)
+                ).fetchone()
         return int(row[0]) if row else 0
 
     def add_cases(self, cases: list[ResolvedCaseRecord]) -> None:
@@ -243,16 +280,17 @@ class SQLiteHybridStore:
             )
             for c, vec in zip(cases, vectors, strict=True)
         ]
-        self._conn.executemany(
-            """
-            INSERT OR REPLACE INTO resolved_cases
-            (case_id, client_id, subject, body, resolution, queue, priority,
-             tags_json, embedding_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            rows,
-        )
-        self._conn.commit()
+        with self._lock:
+            self._conn.executemany(
+                """
+                INSERT OR REPLACE INTO resolved_cases
+                (case_id, client_id, subject, body, resolution, queue, priority,
+                 tags_json, embedding_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows,
+            )
+            self._conn.commit()
 
     def retrieve(
         self,
@@ -262,9 +300,10 @@ class SQLiteHybridStore:
         top_k: int = 3,
         alpha: float | None = None,
     ) -> list[SimilarCase]:
-        db_rows = self._conn.execute(
-            "SELECT * FROM resolved_cases WHERE client_id = ?", (client_id,)
-        ).fetchall()
+        with self._lock:
+            db_rows = self._conn.execute(
+                "SELECT * FROM resolved_cases WHERE client_id = ?", (client_id,)
+            ).fetchall()
         if not db_rows:
             return []
 
@@ -301,14 +340,17 @@ class SQLiteHybridStore:
         return [_to_similar_case(rec, score) for rec, score in scored[:top_k]]
 
     def save_ticket(self, ticket: TicketDetail) -> None:
-        self._conn.execute(
-            "INSERT OR REPLACE INTO tickets (ticket_id, client_id, payload_json) VALUES (?, ?, ?)",
-            (ticket.ticket_id, ticket.client_id, ticket.model_dump_json()),
-        )
-        self._conn.commit()
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO tickets (ticket_id, client_id, payload_json) "
+                "VALUES (?, ?, ?)",
+                (ticket.ticket_id, ticket.client_id, ticket.model_dump_json()),
+            )
+            self._conn.commit()
 
     def load_tickets(self) -> dict[str, TicketDetail]:
-        rows = self._conn.execute("SELECT payload_json FROM tickets").fetchall()
+        with self._lock:
+            rows = self._conn.execute("SELECT payload_json FROM tickets").fetchall()
         out: dict[str, TicketDetail] = {}
         for r in rows:
             t = TicketDetail.model_validate_json(r["payload_json"])
@@ -316,18 +358,132 @@ class SQLiteHybridStore:
         return out
 
     def append_audit(self, record: AuditRecord) -> None:
-        self._conn.execute(
-            """
-            INSERT OR REPLACE INTO audit_logs (event_id, ticket_id, client_id, payload_json)
-            VALUES (?, ?, ?, ?)
-            """,
-            (record.event_id, record.ticket_id, record.client_id, record.model_dump_json()),
-        )
-        self._conn.commit()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR REPLACE INTO audit_logs (event_id, ticket_id, client_id, payload_json)
+                VALUES (?, ?, ?, ?)
+                """,
+                (record.event_id, record.ticket_id, record.client_id, record.model_dump_json()),
+            )
+            self._conn.commit()
 
     def load_audit_records(self) -> list[AuditRecord]:
-        rows = self._conn.execute("SELECT payload_json FROM audit_logs").fetchall()
+        with self._lock:
+            rows = self._conn.execute("SELECT payload_json FROM audit_logs").fetchall()
         return [AuditRecord.model_validate_json(r["payload_json"]) for r in rows]
+
+    def save_study_event(self, event: dict[str, Any]) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO user_study_events (
+                    session_id, participant_id, client_id, session_order, item_index,
+                    ticket_id, condition, blind_id, reply_text, handling_time_ms,
+                    submitted_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(blind_id) DO UPDATE SET
+                    reply_text = excluded.reply_text,
+                    handling_time_ms = excluded.handling_time_ms,
+                    submitted_at = excluded.submitted_at
+                """,
+                (
+                    event["session_id"],
+                    event["participant_id"],
+                    event["client_id"],
+                    event["session_order"],
+                    int(event["item_index"]),
+                    event["ticket_id"],
+                    event["condition"],
+                    event["blind_id"],
+                    event.get("reply_text"),
+                    event.get("handling_time_ms"),
+                    event.get("submitted_at"),
+                    event["created_at"],
+                ),
+            )
+            self._conn.commit()
+
+    def load_study_events(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM user_study_events ORDER BY created_at ASC, item_index ASC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def save_study_grade(
+        self,
+        *,
+        blind_id: str,
+        grader_id: str,
+        resolves_issue: int,
+        follows_policy: int,
+        tone: int,
+        graded_at: str,
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO study_rubric_grades (
+                    blind_id, grader_id, resolves_issue, follows_policy, tone, graded_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(blind_id, grader_id) DO UPDATE SET
+                    resolves_issue = excluded.resolves_issue,
+                    follows_policy = excluded.follows_policy,
+                    tone = excluded.tone,
+                    graded_at = excluded.graded_at
+                """,
+                (blind_id, grader_id, resolves_issue, follows_policy, tone, graded_at),
+            )
+            self._conn.commit()
+
+    def load_study_grades(self, grader_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            if grader_id is None:
+                rows = self._conn.execute(
+                    "SELECT * FROM study_rubric_grades ORDER BY blind_id, grader_id"
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT * FROM study_rubric_grades WHERE grader_id = ? ORDER BY blind_id",
+                    (grader_id,),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def save_twitter_annotation(
+        self,
+        *,
+        tweet_id: str,
+        annotator_id: str,
+        assigned_queue: str,
+        annotated_at: str,
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO twitter_annotations (
+                    tweet_id, annotator_id, assigned_queue, annotated_at
+                ) VALUES (?, ?, ?, ?)
+                ON CONFLICT(tweet_id, annotator_id) DO UPDATE SET
+                    assigned_queue = excluded.assigned_queue,
+                    annotated_at = excluded.annotated_at
+                """,
+                (tweet_id, annotator_id, assigned_queue, annotated_at),
+            )
+            self._conn.commit()
+
+    def load_twitter_annotations(self, annotator_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            if annotator_id is None:
+                rows = self._conn.execute(
+                    "SELECT * FROM twitter_annotations ORDER BY tweet_id, annotator_id"
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT * FROM twitter_annotations WHERE annotator_id = ? ORDER BY tweet_id",
+                    (annotator_id,),
+                ).fetchall()
+        return [dict(r) for r in rows]
 
 
 class PostgresHybridStore:
@@ -589,3 +745,146 @@ class PostgresHybridStore:
                     ),
                 )
             conn.commit()
+
+    def save_study_event(self, event: dict[str, Any]) -> None:
+        sql = """
+            INSERT INTO user_study_events (
+                session_id, participant_id, client_id, session_order, item_index,
+                ticket_id, condition, blind_id, reply_text, handling_time_ms, submitted_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (blind_id) DO UPDATE SET
+                reply_text = EXCLUDED.reply_text,
+                handling_time_ms = EXCLUDED.handling_time_ms,
+                submitted_at = EXCLUDED.submitted_at
+        """
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    sql,
+                    (
+                        event["session_id"],
+                        event["participant_id"],
+                        event["client_id"],
+                        event["session_order"],
+                        int(event["item_index"]),
+                        event["ticket_id"],
+                        event["condition"],
+                        event["blind_id"],
+                        event.get("reply_text"),
+                        event.get("handling_time_ms"),
+                        event.get("submitted_at"),
+                    ),
+                )
+            conn.commit()
+
+    def load_study_events(self) -> list[dict[str, Any]]:
+        sql = """
+            SELECT session_id, participant_id, client_id, session_order, item_index,
+                   ticket_id, condition, blind_id, reply_text, handling_time_ms,
+                   submitted_at, created_at
+            FROM user_study_events
+            ORDER BY created_at ASC, item_index ASC
+        """
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(sql)
+            cols = [d.name for d in cur.description or ()]
+            out: list[dict[str, Any]] = []
+            for row in cur.fetchall():
+                rec = dict(zip(cols, row, strict=True))
+                for k in ("submitted_at", "created_at"):
+                    if rec[k] is not None and hasattr(rec[k], "isoformat"):
+                        rec[k] = rec[k].isoformat()
+                out.append(rec)
+            return out
+
+    def save_study_grade(
+        self,
+        *,
+        blind_id: str,
+        grader_id: str,
+        resolves_issue: int,
+        follows_policy: int,
+        tone: int,
+        graded_at: str,
+    ) -> None:
+        sql = """
+            INSERT INTO study_rubric_grades (
+                blind_id, grader_id, resolves_issue, follows_policy, tone, graded_at
+            ) VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (blind_id, grader_id) DO UPDATE SET
+                resolves_issue = EXCLUDED.resolves_issue,
+                follows_policy = EXCLUDED.follows_policy,
+                tone = EXCLUDED.tone,
+                graded_at = EXCLUDED.graded_at
+        """
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    sql, (blind_id, grader_id, resolves_issue, follows_policy, tone, graded_at)
+                )
+            conn.commit()
+
+    def load_study_grades(self, grader_id: str | None = None) -> list[dict[str, Any]]:
+        with self._connect() as conn, conn.cursor() as cur:
+            if grader_id is None:
+                cur.execute(
+                    "SELECT blind_id, grader_id, resolves_issue, follows_policy, tone, graded_at "
+                    "FROM study_rubric_grades ORDER BY blind_id, grader_id"
+                )
+            else:
+                cur.execute(
+                    "SELECT blind_id, grader_id, resolves_issue, follows_policy, tone, graded_at "
+                    "FROM study_rubric_grades WHERE grader_id = %s ORDER BY blind_id",
+                    (grader_id,),
+                )
+            cols = [d.name for d in cur.description or ()]
+            out: list[dict[str, Any]] = []
+            for row in cur.fetchall():
+                rec = dict(zip(cols, row, strict=True))
+                if rec["graded_at"] is not None and hasattr(rec["graded_at"], "isoformat"):
+                    rec["graded_at"] = rec["graded_at"].isoformat()
+                out.append(rec)
+            return out
+
+    def save_twitter_annotation(
+        self,
+        *,
+        tweet_id: str,
+        annotator_id: str,
+        assigned_queue: str,
+        annotated_at: str,
+    ) -> None:
+        sql = """
+            INSERT INTO twitter_annotations (
+                tweet_id, annotator_id, assigned_queue, annotated_at
+            ) VALUES (%s, %s, %s, %s)
+            ON CONFLICT (tweet_id, annotator_id) DO UPDATE SET
+                assigned_queue = EXCLUDED.assigned_queue,
+                annotated_at = EXCLUDED.annotated_at
+        """
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, (tweet_id, annotator_id, assigned_queue, annotated_at))
+            conn.commit()
+
+    def load_twitter_annotations(self, annotator_id: str | None = None) -> list[dict[str, Any]]:
+        with self._connect() as conn, conn.cursor() as cur:
+            if annotator_id is None:
+                cur.execute(
+                    "SELECT tweet_id, annotator_id, assigned_queue, annotated_at "
+                    "FROM twitter_annotations ORDER BY tweet_id, annotator_id"
+                )
+            else:
+                cur.execute(
+                    "SELECT tweet_id, annotator_id, assigned_queue, annotated_at "
+                    "FROM twitter_annotations WHERE annotator_id = %s ORDER BY tweet_id",
+                    (annotator_id,),
+                )
+            cols = [d.name for d in cur.description or ()]
+            out: list[dict[str, Any]] = []
+            for row in cur.fetchall():
+                rec = dict(zip(cols, row, strict=True))
+                if rec["annotated_at"] is not None and hasattr(rec["annotated_at"], "isoformat"):
+                    rec["annotated_at"] = rec["annotated_at"].isoformat()
+                out.append(rec)
+            return out

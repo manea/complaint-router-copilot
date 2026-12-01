@@ -34,6 +34,12 @@ from complaint_router.providers.openrouter_llm import OpenRouterDraftLLM
 from complaint_router.providers.stubs import StubDecisionModel, StubDraftLLM
 from complaint_router.schemas import (
     AuditRecord,
+    BlindStudyGradeListResponse,
+    BlindStudyGradeRequest,
+    BlindStudyGradeResponse,
+    BlindTwitterAnnotateRequest,
+    BlindTwitterAnnotateResponse,
+    BlindTwitterListResponse,
     ClientSummary,
     DraftCheckRequest,
     DraftCheckResponse,
@@ -42,6 +48,7 @@ from complaint_router.schemas import (
     ReviewDecisionRequest,
     SendDraftRequest,
     SendDraftResponse,
+    StudyAdminSummary,
     StudyBlindedExportRow,
     StudyItemOut,
     StudySessionCreate,
@@ -54,6 +61,7 @@ from complaint_router.schemas import (
     TicketStatus,
 )
 from complaint_router.service import (
+    BlindItemNotFoundError,
     InvalidQueueError,
     RouterCopilotService,
     StaleDraftHashError,
@@ -381,6 +389,54 @@ def create_app(
     def export_blinded_study(session_id: str) -> list[StudyBlindedExportRow]:
         return service.export_blinded_study_rows(session_id)
 
+    @fastapi_app.get(
+        "/grade/study/items",
+        response_model=BlindStudyGradeListResponse,
+        tags=["grade"],
+    )
+    def list_blind_study_grade_items(
+        grader_id: str = Query(..., min_length=2, max_length=64),
+    ) -> BlindStudyGradeListResponse:
+        return service.list_blind_study_grade_items(grader_id)
+
+    @fastapi_app.post(
+        "/grade/study",
+        response_model=BlindStudyGradeResponse,
+        tags=["grade"],
+    )
+    def save_blind_study_grade(
+        payload: BlindStudyGradeRequest,
+    ) -> BlindStudyGradeResponse:
+        return service.save_blind_study_grade(payload)
+
+    @fastapi_app.get(
+        "/grade/twitter/items",
+        response_model=BlindTwitterListResponse,
+        tags=["grade"],
+    )
+    def list_blind_twitter_items(
+        annotator_id: str = Query(..., min_length=2, max_length=64),
+    ) -> BlindTwitterListResponse:
+        return service.list_blind_twitter_items(annotator_id)
+
+    @fastapi_app.post(
+        "/grade/twitter",
+        response_model=BlindTwitterAnnotateResponse,
+        tags=["grade"],
+    )
+    def save_blind_twitter_annotation(
+        payload: BlindTwitterAnnotateRequest,
+    ) -> BlindTwitterAnnotateResponse:
+        return service.save_blind_twitter_annotation(payload)
+
+    @fastapi_app.get(
+        "/study/admin/summary",
+        response_model=StudyAdminSummary,
+        tags=["study"],
+    )
+    def get_study_admin_summary() -> StudyAdminSummary:
+        return service.get_study_admin_summary()
+
     return fastapi_app
 
 
@@ -444,6 +500,7 @@ def _register_exception_handlers(fastapi_app: FastAPI) -> None:
 
     @fastapi_app.exception_handler(TicketNotFoundError)
     @fastapi_app.exception_handler(StudySessionNotFoundError)
+    @fastapi_app.exception_handler(BlindItemNotFoundError)
     async def not_found_handler(_request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": str(exc)})
 

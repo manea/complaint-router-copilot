@@ -91,6 +91,13 @@ export function TopNav({
         >
           Study Mode
         </NavLink>
+        <NavLink
+          to="/grade"
+          className={({ isActive }) => `nav-tab${isActive ? " active" : ""}`}
+          data-testid="nav-grade-tab"
+        >
+          Blind Grading
+        </NavLink>
       </nav>
 
       <div className="nav-actions">

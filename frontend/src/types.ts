@@ -192,3 +192,87 @@ export interface StudyBlindedExportRow {
   rubric_follows_policy: string;
   rubric_tone: string;
 }
+
+export interface BlindStudyGradeScores {
+  resolves_issue: number;
+  follows_policy: number;
+  tone: number;
+}
+
+export interface BlindStudyGradeItem {
+  blind_id: string;
+  subject: string;
+  complaint_message: string;
+  reply_text: string;
+  existing_grade: BlindStudyGradeScores | null;
+}
+
+export interface BlindStudyGradeListResponse {
+  grader_id: string;
+  total_items: number;
+  graded_count: number;
+  policy_summary: string;
+  items: BlindStudyGradeItem[];
+}
+
+export interface BlindStudyGradeRequest {
+  blind_id: string;
+  grader_id: string;
+  resolves_issue: number;
+  follows_policy: number;
+  tone: number;
+}
+
+export interface BlindStudyGradeResponse {
+  blind_id: string;
+  grader_id: string;
+  resolves_issue: number;
+  follows_policy: number;
+  tone: number;
+  graded_at: string;
+}
+
+export interface BlindTwitterQueueOption {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface BlindTwitterItem {
+  tweet_id: string;
+  author_handle: string;
+  message: string;
+  existing_queue: string | null;
+}
+
+export interface BlindTwitterListResponse {
+  annotator_id: string;
+  total_items: number;
+  annotated_count: number;
+  queues: BlindTwitterQueueOption[];
+  items: BlindTwitterItem[];
+}
+
+export interface BlindTwitterAnnotateRequest {
+  tweet_id: string;
+  annotator_id: string;
+  assigned_queue: string;
+}
+
+export interface BlindTwitterAnnotateResponse {
+  tweet_id: string;
+  annotator_id: string;
+  assigned_queue: string;
+  annotated_at: string;
+}
+
+export interface StudyAdminSummary {
+  total_sessions: number;
+  completed_sessions: number;
+  completed_items: number;
+  total_items: number;
+  study_graders_count: number;
+  study_grades_submitted: number;
+  twitter_annotators_count: number;
+  twitter_annotations_submitted: number;
+}

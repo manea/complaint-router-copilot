@@ -355,3 +355,113 @@ class StudyBlindedExportRow(BaseModel):
     rubric_resolves_issue: str = ""
     rubric_follows_policy: str = ""
     rubric_tone: str = ""
+
+
+class BlindStudyGradeScores(BaseModel):
+    """Saved 1-5 blind rubric scores for one item and one grader."""
+
+    resolves_issue: int = Field(..., ge=1, le=5)
+    follows_policy: int = Field(..., ge=1, le=5)
+    tone: int = Field(..., ge=1, le=5)
+
+
+class BlindStudyGradeItem(BaseModel):
+    """Single blinded completed reply presented on /grade (zero condition/participant info)."""
+
+    blind_id: str
+    subject: str
+    complaint_message: str
+    reply_text: str
+    existing_grade: BlindStudyGradeScores | None = None
+
+
+class BlindStudyGradeListResponse(BaseModel):
+    """Payload for GET /grade/study/items."""
+
+    grader_id: str
+    total_items: int
+    graded_count: int
+    policy_summary: str
+    items: list[BlindStudyGradeItem]
+
+
+class BlindStudyGradeRequest(BaseModel):
+    """Submission contract for POST /grade/study."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    blind_id: StrictStr = Field(..., min_length=4, max_length=64)
+    grader_id: StrictStr = Field(..., min_length=2, max_length=64)
+    resolves_issue: int = Field(..., ge=1, le=5)
+    follows_policy: int = Field(..., ge=1, le=5)
+    tone: int = Field(..., ge=1, le=5)
+
+
+class BlindStudyGradeResponse(BaseModel):
+    """Confirmation payload after saving a blind rubric grade."""
+
+    blind_id: str
+    grader_id: str
+    resolves_issue: int
+    follows_policy: int
+    tone: int
+    graded_at: datetime
+
+
+class BlindTwitterQueueOption(BaseModel):
+    """Queue choice shown to blind second annotators on /grade."""
+
+    id: str
+    label: str
+    description: str
+
+
+class BlindTwitterItem(BaseModel):
+    """Single real customer tweet with ground-truth author label stripped."""
+
+    tweet_id: str
+    author_handle: str
+    message: str
+    existing_queue: str | None = None
+
+
+class BlindTwitterListResponse(BaseModel):
+    """Payload for GET /grade/twitter/items (zero expected_queue exposure)."""
+
+    annotator_id: str
+    total_items: int
+    annotated_count: int
+    queues: list[BlindTwitterQueueOption]
+    items: list[BlindTwitterItem]
+
+
+class BlindTwitterAnnotateRequest(BaseModel):
+    """Submission contract for POST /grade/twitter."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tweet_id: StrictStr = Field(..., min_length=2, max_length=64)
+    annotator_id: StrictStr = Field(..., min_length=2, max_length=64)
+    assigned_queue: StrictStr = Field(..., min_length=2, max_length=64)
+
+
+class BlindTwitterAnnotateResponse(BaseModel):
+    """Confirmation payload after saving a second-annotator tweet label."""
+
+    tweet_id: str
+    annotator_id: str
+    assigned_queue: str
+    annotated_at: datetime
+
+
+class StudyAdminSummary(BaseModel):
+    """Non-PII live study & grading collection progress summary."""
+
+    total_sessions: int
+    completed_sessions: int
+    completed_items: int
+    total_items: int
+    study_graders_count: int
+    study_grades_submitted: int
+    twitter_annotators_count: int
+    twitter_annotations_submitted: int
