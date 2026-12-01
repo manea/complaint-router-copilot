@@ -12,7 +12,7 @@ async function main() {
     headless: true,
     executablePath: fs.existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined,
   });
-  const context = await browser.newContext({ viewport: { width: 1360, height: 820 } });
+  const context = await browser.newContext({ viewport: { width: 1360, height: 1080 } });
   const page = await context.newPage();
 
   // Seed 4 realistic demo tickets (including 1 low-confidence for Review Queue)
@@ -39,7 +39,7 @@ async function main() {
       customer_id: "C-4821",
       subject: "Question regarding Tuesday",
       message:
-        "Checking in regarding Tuesday's brief exchange; please advise who handles this.",
+        "Checking in regarding Tuesday's brief conversation; please advise next steps.",
     },
   ];
   for (const s of seeds) {
@@ -50,7 +50,7 @@ async function main() {
     });
   }
 
-  // 1. Agent Workspace screenshot (select billing ticket + generate draft so all 3 panels + 5 badges show)
+  // 1. Agent Workspace screenshot (select billing ticket + generate draft so all 3 panels + 5 badges + Send gate show)
   await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
   await page.getByText("Duplicate charge on September invoice").first().click();
   const genBtn = page.getByRole("button", { name: /generate draft/i });
@@ -59,14 +59,16 @@ async function main() {
     await page.waitForSelector("textarea", { timeout: 5000 });
     await page.waitForTimeout(400);
   }
-  await page.screenshot({ path: path.join(OUT_DIR, "workspace.png"), fullPage: false });
+  await page.screenshot({ path: path.join(OUT_DIR, "workspace.png"), fullPage: true });
 
-  // 2. Team-Lead Review Queue screenshot
+  // 2. Team-Lead Review Queue screenshot (tight viewport height so card + all 8 queues frame cleanly)
+  await page.setViewportSize({ width: 1360, height: 595 });
   await page.goto(`${BASE_URL}/review`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(OUT_DIR, "review_queue.png"), fullPage: false });
 
   // 3. Blinded Counterbalanced Study Mode screenshot (in active session)
+  await page.setViewportSize({ width: 1360, height: 1080 });
   await page.goto(`${BASE_URL}/study`, { waitUntil: "networkidle" });
   const pidInput = page.locator("input[type='text']").first();
   if (await pidInput.isVisible()) {
@@ -77,7 +79,7 @@ async function main() {
     await startBtn.click();
     await page.waitForTimeout(500);
   }
-  await page.screenshot({ path: path.join(OUT_DIR, "study_mode.png"), fullPage: false });
+  await page.screenshot({ path: path.join(OUT_DIR, "study_mode.png"), fullPage: true });
 
   await browser.close();
   console.log("Captured 3 GUI screenshots in", OUT_DIR);

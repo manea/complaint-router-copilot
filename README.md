@@ -9,7 +9,7 @@
 
 ```bash
 git clone https://github.com/manea/complaint-router-copilot.git && cd complaint-router-copilot
-uv sync --frozen && PROVIDER_MODE=stub uv run pytest -v      # Verify 48 offline tests ($0)
+uv sync --frozen && PROVIDER_MODE=stub uv run pytest -v      # Verify 53 offline tests ($0)
 docker compose up -d --build --wait                           # Full UI http://localhost:3000 + API :8000
 ```
 
@@ -130,8 +130,10 @@ cd frontend && npm ci && cd ..
 
 # 3. Create local configuration template (NEVER commit .env)
 cp .env.example .env
-# Leave PROVIDER_MODE=stub for $0 offline mode, or set PROVIDER_MODE=live and
+# Optional: leave PROVIDER_MODE=stub for $0 offline mode, or set PROVIDER_MODE=live and
 # OPENROUTER_API_KEY=<your_openrouter_key> for live Jev + LLM calls.
+# Production defaults follow val-calibrated HPO: HYBRID_ALPHA=1.0, tau_route=0.60, tau_check=0.40,
+# and explicit CORS_ALLOW_ORIGINS (defaulting to localhost ports 3000/5173).
 ```
 
 ---

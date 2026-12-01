@@ -112,8 +112,8 @@ h2 {
 }
 
 h2.abstract-heading {
-    font-size: 12pt;
-    margin: 6pt 0 3pt 0;
+    font-size: 14pt;
+    margin: 12pt 0 6pt 0;
 }
 
 h3 {
@@ -215,6 +215,12 @@ p.caption {
     border: 0.5pt solid #cccccc;
 }
 
+.figure-box img.compact-fig {
+    max-width: 92%;
+    max-height: 205pt;
+    width: auto;
+}
+
 .figure-box svg {
     width: 100%;
     height: auto;
@@ -228,7 +234,9 @@ p.caption {
 }
 
 .screenshot-img {
-    width: 96%;
+    max-width: 92%;
+    max-height: 380pt;
+    width: auto;
     height: auto;
     border: 0.6pt solid #888888;
 }
@@ -453,6 +461,11 @@ def build_main_body_html(
     comb_fpr = dc["combined_checker"]["good_false_alarm_fpr"]
     det_num_tpr = dc["deterministic_policy_guard_only"]["policy_numeric_tpr"]
     det_all_tpr = dc["deterministic_policy_guard_only"]["overall_flawed_tpr"]
+    tau_check_used = float(dc.get("tau_check_used", 0.40))
+    llm_tau_used = float(llm4.get("tau_route", 0.70))
+    llm5_cov = _fmt_pct(llm5.get("coverage"))
+    llm5_rev = _fmt_pct(llm5.get("review_rate"))
+    hit3_pct = _fmt_pct(rec_sel["hit_at_3"])
     cost_ratio = max(
         1.0,
         llm4.get("cost_per_ticket_usd", 1e-6) / max(1e-9, jev4.get("cost_per_ticket_usd", 1e-6)),
@@ -544,11 +557,14 @@ file into <code>configs/clients/</code> immediately exposes a distinct taxonomy 
 (verified via <code>acme_support.yaml</code> [8 queues] and <code>telecom_demo.yaml</code> [5
 queues]). (b) <i>Privacy by design</i>: <code>privacy.py</code> enforces whitelisted
 <code>SAFE_LOG_FIELDS</code> and regex PII redaction, while SQL table <code>audit_logs</code>
-structurally omits ticket bodies and draft text. (c) <i>Atomic send integrity</i>: the editor
-debounces re-checks by 1.5 s after edits and sends the verified SHA-256 <code>draft_hash</code>;
-<code>POST /tickets/{{id}}/send</code> rejects stale or unchecked drafts with HTTP
-<code>409 Conflict</code>. (d) <i>Strict contracts</i>: Pydantic v2 (<code>extra="forbid"</code>)
-rejects malformed, oversized, or unknown-client payloads with structured HTTP <code>422</code>.
+structurally omits ticket bodies and draft text. (c) <i>Atomic two-tier send gate</i>: the
+editor debounces re-checks by 1.5 s after edits and sends the verified SHA-256
+<code>draft_hash</code>; <code>POST /tickets/{{id}}/send</code> blocks stale hashes and
+deterministic <code>policy_rules.py</code> violations (<code>can_send=False</code>) with HTTP
+<code>409 Conflict</code>, while Jev&rsquo;s 4 <code>noul</code> checks surface calibrated
+advisory indicators bound to that hash (Table 1 summarizes proposal refinements). (d) <i>Strict
+contracts</i>: Pydantic v2 (<code>extra="forbid"</code>) rejects malformed or unknown-client
+payloads with structured HTTP <code>422</code>.
 </p>
 
 <table>
@@ -583,8 +599,8 @@ return limits, 10-day deadlines, and banned promises.</td>
 </tr>
 <tr>
 <td>Blinded classmate study (6&ndash;8 users)</td>
-<td>Implemented full counterbalanced <code>/study</code> UI and statistical scorer
-(<code>eval/score_user_study.py</code>); live pilot pending.</td>
+<td>Implemented counterbalanced <code>/study</code> UI (4 balanced tickets/participant pilot sizing
+vs. 20 in proposal) and statistical scorer (<code>eval/score_user_study.py</code>).</td>
 <td>Zero human data fabricated; the runner and two-grader Cohen&rsquo;s &kappa; pipeline are
 verified offline and ready for live classmate sessions.</td>
 </tr>
@@ -626,8 +642,8 @@ retrieval &alpha; on 400 val rows; Appendix A) before evaluating frozen test spl
 </table>
 <p class="caption"><b>Table 2.</b> Single frozen evaluation on balanced <code>test_eval_400</code>
 (n=400) and real inbound <code>twitter_50_labelled.jsonl</code> (n=50). Confidence intervals are
-1,000-resample percentile bootstraps (seed 42). Total live OpenRouter spend across HPO + all test
-runs: ${total_spend:.4f} (billed ledger: $0.0562).</p>
+1,000-resample percentile bootstraps (seed 42). Total live OpenRouter spend across Nov 21 HPO +
+test runs: ${total_spend:.4f} (billed ledger: $0.0562).</p>
 
 <p>
 <b>Routing findings and domain-transfer reversal:</b> Table 2 reveals a striking empirical
@@ -644,37 +660,40 @@ beating GPT-4o-mini ({_fmt_f3(llm5.get("macro_f1"))} F1, {_fmt_pct(llm5.get("acc
 BGE-small ({_fmt_f3(bge5["macro_f1"])}), and supervised TF-IDF models that collapse under domain
 shift (LogReg {_fmt_f3(lr5["macro_f1"])}, CalLinearSVC {_fmt_f3(svc5["macro_f1"])}). Moreover,
 Jev&rsquo;s native probabilities validate the Review Queue gate on real tweets ({jev_tw_gate}),
-whereas GPT-4o-mini is overconfident (100% coverage, 0% review). Jev-1.14 also runs
-<b>{lat_ratio:.1f}&times; faster</b> ({jev4.get("p50_latency_ms", 0):.0f} vs.
-{llm4.get("p50_latency_ms", 0):.0f} ms) and <b>{cost_ratio:.1f}&times; cheaper</b>
-({_fmt_cost(jev4.get("cost_per_ticket_usd", 0.0))}/ticket) than GPT-4o-mini fallback.
+whereas GPT-4o-mini&mdash;run out-of-the-box at client default &tau;={llm_tau_used:.2f} (with
+post-hoc <code>val</code> sweep support added in <code>eval/hpo_baselines.py</code> without
+re-running paid calls)&mdash;emitted uncalibrated confidences ({llm5_cov} coverage, {llm5_rev}
+review). Jev-1.14 also runs <b>{lat_ratio:.1f}&times; faster</b>
+({jev4.get("p50_latency_ms", 0):.0f} vs. {llm4.get("p50_latency_ms", 0):.0f} ms) and
+<b>{cost_ratio:.1f}&times; cheaper</b> ({_fmt_cost(jev4.get("cost_per_ticket_usd", 0.0))}/ticket)
+than GPT-4o-mini fallback.
 </p>
 
 <p>
 <b>Case recall and layered draft checking:</b> Validation retrieval HPO selected dense BGE-small
 (&alpha;={rec_sel["alpha"]:.2f}, val Hit@3 77.5% vs. BM25 75.3%). On frozen
 <code>test_eval_400</code> against 9,608 resolved cases, &alpha;={rec_sel["alpha"]:.2f} reaches
-<b>{_fmt_pct(rec_sel["hit_at_3"])} Hit@3</b> (MRR {rec_sel["mrr_at_3"]:.3f}), statistically tied
-with pure BM25 ({_fmt_pct(rec_bm25["hit_at_3"])} Hit@3) and 7.0 pp below the 85% proposal target
-due to the same synthetic inter-queue overlap in <code>Tobi-Bueck</code>. On
-<code>data/draft_checks_120.jsonl</code> (60 flawed across 5 error classes, 60 good), deterministic
-<code>policy_rules.py</code> catches {_fmt_pct(det_num_tpr)} of numeric policy breaches
-({_fmt_pct(det_all_tpr)} overall, 0.0% FPR), while live Jev-1.14 (&tau;<sub>check</sub>=0.40,
-val-calibrated) and the combined checker both achieve <b>{_fmt_pct(comb_tpr)} flawed-draft TPR
-(60/60)</b> at <b>{_fmt_pct(comb_fpr)} good-draft FPR (0/60)</b> (p50
-{dc["p50_latency_ms"]:.0f} ms; ${_fmt_cost(dc["cost_per_check_usd"])[1:]}/check; Appendix B),
-exceeding both safety targets while keeping deterministic code guards for explainable numeric
-enforcement.
+<b>{hit3_pct} Hit@3</b> (MRR {rec_sel["mrr_at_3"]:.3f}), statistically tied with pure BM25
+({_fmt_pct(rec_bm25["hit_at_3"])} Hit@3) and 7.0 pp below the 85% proposal target due to the same
+synthetic inter-queue overlap in <code>Tobi-Bueck</code>. On
+<code>data/draft_checks_120.jsonl</code> (60 flawed across 5 error classes, 60 good),
+deterministic <code>policy_rules.py</code> catches {_fmt_pct(det_num_tpr)} of numeric policy
+breaches ({_fmt_pct(det_all_tpr)} overall, 0.0% FPR), while live Jev-1.14
+(&tau;<sub>check</sub>={tau_check_used:.2f}, val-calibrated) and the combined checker both achieve
+<b>{_fmt_pct(comb_tpr)} flawed-draft TPR (60/60)</b> at <b>{_fmt_pct(comb_fpr)} good-draft FPR
+(0/60)</b> (p50 {dc["p50_latency_ms"]:.0f} ms; ${_fmt_cost(dc["cost_per_check_usd"])[1:]}/check;
+Appendix B), exceeding both safety targets while keeping deterministic code guards for explainable
+numeric enforcement.
 </p>
 
 <p>
-<b>Software verification and user-study status:</b> Automated verification covers 48 passing
+<b>Software verification and user-study status:</b> Automated verification covers 53 passing
 offline <code>pytest</code> tests (adversarial 422, data/benchmark invariants, SQLite store,
 eval/study harness, <code>policy_rules.py</code>, PII redaction, MockTransport retries/fallback,
-zero-code onboarding, HTTP 409 send guard), 5/5 live <code>pgvector/pgvector:pg16</code> SQL
-migration &amp; HNSW integration tests, 4/4 Playwright E2E browser flows, 3-container Docker
-Compose health smoke, 0 <code>ruff</code> errors, and clean secret scanning (Appendix C). The
-counterbalanced <code>/study</code> runner and two-grader scorer
+zero-code onboarding, HTTP 409 send guard, CORS &amp; BGE warnings), 5/5 live
+<code>pgvector/pgvector:pg16</code> SQL migration &amp; HNSW integration tests, 4/4 Playwright E2E
+browser flows, 3-container Docker Compose smoke, 0 <code>ruff</code> errors, and clean secret
+scanning (Appendix C). The counterbalanced <code>/study</code> runner and two-grader scorer
 (<code>eval/score_user_study.py</code>) are verified on synthetic fixtures; live classmate sessions
 remain pending with zero fabricated human data (Appendix D).
 </p>
@@ -697,8 +716,9 @@ guard. Complete setup, API specs, and troubleshooting are in <code>README.md</co
 </p>
 <pre class="code-block">git clone {GITHUB_URL}.git
 cd complaint-router-copilot &amp;&amp; docker compose up -d --build --wait
-PROVIDER_MODE=stub uv run pytest -v    # 48 offline tests ($0)
-uv run --extra eval python -m eval.run_eval  # Frozen eval (+ --live)</pre>
+PROVIDER_MODE=stub uv run pytest -v        # 53 offline tests ($0)
+uv run python scripts/data_prep.py         # Seed-42 frozen splits
+uv run --extra eval python -m eval.run_eval  # Offline eval (+ --live)</pre>
 
 <h2>5. Conclusion</h2>
 <p>
@@ -707,11 +727,13 @@ Expressing client queues and rules as YAML configuration, pairing zero-shot deci
 workbench. Evaluation established two results: (1) supervised TF-IDF+CalLinearSVC leads synthetic
 in-domain tickets ({_fmt_f3(svc4["macro_f1"])} vs. Jev {_fmt_f3(jev4.get("macro_f1"))} Macro-F1),
 whereas zero-shot Jev-1.14 dominates real tweets under domain shift ({_fmt_f3(jev5.get("macro_f1"))}
-vs. {_fmt_f3(svc5["macro_f1"])}; 84.2% auto-routed accuracy at 2.4&times; lower latency/cost than
-GPT-4o-mini); and (2) combined Jev + <code>policy_rules.py</code> catches 100% of flawed drafts at
-0% false alarms. Thus clients can deploy zero-shot YAML immediately and layer tuned supervised
-models as client labels accumulate. Honest gaps&mdash;78.0% Hit@3 recall and pending live
-<code>/study</code> sessions&mdash;define clear next steps.
+vs. {_fmt_f3(svc5["macro_f1"])}; {_fmt_pct(jev5.get("acc_above_tau"))} auto-routed accuracy,
+{lat_ratio:.1f}&times; lower latency and {cost_ratio:.1f}&times; lower cost than GPT-4o-mini on
+frozen test); and (2) combined Jev + <code>policy_rules.py</code> catches {_fmt_pct(comb_tpr)} of
+flawed drafts at {_fmt_pct(comb_fpr)} false alarms. Thus clients can deploy zero-shot YAML
+immediately and layer tuned supervised models as client labels accumulate. Honest
+gaps&mdash;{hit3_pct} Hit@3 recall and pending live <code>/study</code> sessions&mdash;define clear
+next steps.
 </p>
 """
 
@@ -772,7 +794,9 @@ YAML prototype templates &times; 8 softmax temperatures; TF-IDF+LogReg searched 
 2 n-gram ranges &times; 2 vocabulary caps &times; 3 C values &times; 2 probability calibration
 methods (sigmoid vs. isotonic). Live Jev-1.14 thresholds (&tau;<sub>route</sub>,
 &tau;<sub>check</sub>) were calibrated on a 160-ticket stratified validation subset (20/queue) and
-a disjoint 20-draft validation set.
+a disjoint 20-draft validation set. In the Nov 21 live run, GPT-4o-mini fallback ran at the
+default &tau;<sub>route</sub>=0.70; <code>calibrate_llm_fallback_live_on_val()</code> now enables
+equal-subset validation threshold sweeps on future paid runs.
 </p>
 
 <table>
@@ -892,6 +916,7 @@ illustrating zero-shot transfer superiority over supervised TF-IDF on real custo
 <p class="caption"><b>Table B2.</b> Top-3 same-queue historical case recall on frozen
 <code>test_eval_400</code>.</p>
 
+<div class="table-wrap">
 <table>
 <thead>
 <tr>
@@ -910,10 +935,12 @@ false-alarm rate (FPR) at &tau;<sub>check</sub>={tau_check_used:.2f} (live draft
 ${dc_spend:.5f}).</p>
 
 <div class="figure-box">
-<img src="{fig4}" alt="Draft verification breakdown across 5 flaw categories and good drafts"/>
+<img class="compact-fig" src="{fig4}"
+     alt="Draft verification breakdown across 5 flaw categories and good drafts"/>
 <p class="caption"><b>Figure B3.</b> Complementary effect of deterministic
 <code>policy_rules.py</code> and live Jev-1.14 semantic <code>noul</code> checks across all 5 flaw
 classes and 60 good control drafts.</p>
+</div>
 </div>
 </div>
 
@@ -938,9 +965,10 @@ classes and 60 good control drafts.</p>
 <tr>
 <td>Offline Backend Suite</td>
 <td><code>PROVIDER_MODE=stub uv run pytest -v</code></td>
-<td>48 passed (2 opt-in live/Postgres skipped): adversarial 422 contracts, data/benchmark
-invariants, SQLite hybrid store, eval/study harness, <code>policy_rules.py</code>, PII log filter,
-MockTransport retries/fallback, zero-code YAML onboarding, HTTP 409 send guard.</td>
+<td>53 passed (2 opt-in live/Postgres skipped): adversarial 422 contracts, data/benchmark
+invariants, SQLite hybrid store + BGE fallback warning, eval/study harness,
+<code>policy_rules.py</code>, PII log filter, MockTransport retries/fallback, zero-code YAML
+onboarding, HTTP 409 send guard, CORS origins.</td>
 </tr>
 <tr>
 <td>Live PostgreSQL + <code>pgvector</code></td>
