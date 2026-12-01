@@ -1,0 +1,5 @@
+strategy,is_val_winner,val_hit_at_3,val_mrr_at_3,test_hit_at_3,test_hit_at_3_ci95_lo,test_hit_at_3_ci95_hi,test_hit_at_1,test_mrr_at_3,test_p50_latency_ms
+bm25_only,False,0.76,0.7175,0.7825,0.7425,0.8225,0.7025,0.7375,274.79
+bge_small_dense,False,0.775,0.715,0.78,0.74,0.8225,0.7025,0.735,4.89
+rrf_bm25_bge_small,True,0.7875,0.7362,0.8,0.7575,0.84,0.6875,0.7371,278.82
+rrf_plus_cross_encoder,False,0.76,0.7079,0.7575,0.715,0.7976,0.655,0.6992,2303.96

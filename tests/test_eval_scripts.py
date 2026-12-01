@@ -6,6 +6,7 @@ import httpx
 import pytest
 from eval import hpo_baselines
 from eval.hpo_baselines import calibrate_llm_fallback_live_on_val, ensure_processed_splits
+from eval.retrieval_benchmark import reciprocal_rank_fusion, summarize_miss_confusions
 from eval.run_eval import (
     BudgetExceededError,
     bootstrap_metric_ci,
@@ -223,3 +224,24 @@ def test_bootstrap_metric_ci_bounds() -> None:
         ["a", "b", "a", "b"], ["a", "b", "a", "a"], metric="accuracy", n_resamples=200, seed=42
     )
     assert 0.0 <= lo <= 0.75 <= hi <= 1.0
+
+
+def test_reciprocal_rank_fusion_and_miss_confusion_summary() -> None:
+    # Doc 10 appears rank-2 in list A and rank-1 in list B -> beats rank-1 only doc 5
+    fused = reciprocal_rank_fusion([[5, 10, 20], [10, 99, 5]], k=60, top_n=3)
+    assert fused[0] == 10
+    assert set(fused[:2]) == {5, 10}
+
+    confs = summarize_miss_confusions(
+        ["technical_support", "technical_support", "billing_and_payments"],
+        ["it_support", "it_support", "billing_and_payments"],
+        [0, 0, 1],
+    )
+    assert confs == [
+        {
+            "true_queue": "technical_support",
+            "retrieved_top1_queue": "it_support",
+            "miss_count": 2,
+            "share_of_misses": 1.0,
+        }
+    ]

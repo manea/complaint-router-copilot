@@ -1,0 +1,172 @@
+{
+  "generated_at": "2026-12-01T23:07:22.196050+00:00",
+  "git_commit": "1d76f6968a295653d7ff48102af226dda0294cac",
+  "seed": 42,
+  "leak_free_pure_content": true,
+  "models_evaluated": {
+    "small_dense": "BAAI/bge-small-en-v1.5",
+    "base_dense": null,
+    "cross_encoder": "Xenova/ms-marco-MiniLM-L-6-v2"
+  },
+  "val_selected_strategy": "rrf_bm25_bge_small",
+  "test_best_strategy": "rrf_bm25_bge_small",
+  "val_400_results": {
+    "bm25_only": {
+      "n_queries": 400,
+      "hit_at_3": 0.76,
+      "hit_at_3_ci95": [
+        0.72,
+        0.8
+      ],
+      "hit_at_1": 0.685,
+      "mrr_at_3": 0.7175,
+      "p50_latency_ms": 280.05,
+      "p95_latency_ms": 493.01
+    },
+    "bge_small_dense": {
+      "n_queries": 400,
+      "hit_at_3": 0.775,
+      "hit_at_3_ci95": [
+        0.735,
+        0.8175
+      ],
+      "hit_at_1": 0.67,
+      "mrr_at_3": 0.715,
+      "p50_latency_ms": 3.49,
+      "p95_latency_ms": 11.93
+    },
+    "rrf_bm25_bge_small": {
+      "n_queries": 400,
+      "hit_at_3": 0.7875,
+      "hit_at_3_ci95": [
+        0.7475,
+        0.8275
+      ],
+      "hit_at_1": 0.695,
+      "mrr_at_3": 0.7362,
+      "p50_latency_ms": 284.2,
+      "p95_latency_ms": 499.92
+    },
+    "rrf_plus_cross_encoder": {
+      "n_queries": 400,
+      "hit_at_3": 0.76,
+      "hit_at_3_ci95": [
+        0.7225,
+        0.8025
+      ],
+      "hit_at_1": 0.67,
+      "mrr_at_3": 0.7079,
+      "p50_latency_ms": 2262.63,
+      "p95_latency_ms": 3297.17
+    }
+  },
+  "test_eval_400_results": {
+    "bm25_only": {
+      "n_queries": 400,
+      "hit_at_3": 0.7825,
+      "hit_at_3_ci95": [
+        0.7425,
+        0.8225
+      ],
+      "hit_at_1": 0.7025,
+      "mrr_at_3": 0.7375,
+      "p50_latency_ms": 274.79,
+      "p95_latency_ms": 443.41
+    },
+    "bge_small_dense": {
+      "n_queries": 400,
+      "hit_at_3": 0.78,
+      "hit_at_3_ci95": [
+        0.74,
+        0.8225
+      ],
+      "hit_at_1": 0.7025,
+      "mrr_at_3": 0.735,
+      "p50_latency_ms": 4.89,
+      "p95_latency_ms": 14.52
+    },
+    "rrf_bm25_bge_small": {
+      "n_queries": 400,
+      "hit_at_3": 0.8,
+      "hit_at_3_ci95": [
+        0.7575,
+        0.84
+      ],
+      "hit_at_1": 0.6875,
+      "mrr_at_3": 0.7371,
+      "p50_latency_ms": 278.82,
+      "p95_latency_ms": 447.26
+    },
+    "rrf_plus_cross_encoder": {
+      "n_queries": 400,
+      "hit_at_3": 0.7575,
+      "hit_at_3_ci95": [
+        0.715,
+        0.7976
+      ],
+      "hit_at_1": 0.655,
+      "mrr_at_3": 0.6992,
+      "p50_latency_ms": 2303.96,
+      "p95_latency_ms": 3282.8
+    }
+  },
+  "miss_confusion_pairs": [
+    {
+      "true_queue": "it_support",
+      "retrieved_top1_queue": "technical_support",
+      "miss_count": 6,
+      "share_of_misses": 0.075
+    },
+    {
+      "true_queue": "returns_and_exchanges",
+      "retrieved_top1_queue": "technical_support",
+      "miss_count": 6,
+      "share_of_misses": 0.075
+    },
+    {
+      "true_queue": "sales_and_general",
+      "retrieved_top1_queue": "customer_service",
+      "miss_count": 5,
+      "share_of_misses": 0.0625
+    },
+    {
+      "true_queue": "sales_and_general",
+      "retrieved_top1_queue": "technical_support",
+      "miss_count": 5,
+      "share_of_misses": 0.0625
+    },
+    {
+      "true_queue": "customer_service",
+      "retrieved_top1_queue": "sales_and_general",
+      "miss_count": 4,
+      "share_of_misses": 0.05
+    },
+    {
+      "true_queue": "product_support",
+      "retrieved_top1_queue": "technical_support",
+      "miss_count": 4,
+      "share_of_misses": 0.05
+    },
+    {
+      "true_queue": "customer_service",
+      "retrieved_top1_queue": "product_support",
+      "miss_count": 3,
+      "share_of_misses": 0.0375
+    },
+    {
+      "true_queue": "it_support",
+      "retrieved_top1_queue": "customer_service",
+      "miss_count": 3,
+      "share_of_misses": 0.0375
+    }
+  ],
+  "resolution_similarity": {
+    "n_hits": 320,
+    "n_misses": 80,
+    "mean_max_top3_res_sim_all": 0.9215,
+    "mean_max_top3_res_sim_on_hits": 0.9421,
+    "mean_max_top3_res_sim_on_misses": 0.8388,
+    "random_case_res_sim_baseline": 0.6491
+  },
+  "figure": "eval/results/figures/fig5_retrieval_ablation.png"
+}
