@@ -329,26 +329,22 @@ class CopilotService:
         )
 
         pool = [t for t in self.router.tickets.values() if t.client_id == client.client_id]
-        if len(pool) < payload.num_tickets:
-            if not pool:
-                for i in range(payload.num_tickets):
-                    pool.append(
-                        self.router.create_ticket(
-                            TicketCreate(
-                                customer_id=f"STUDY-{i + 1:03d}",
-                                subject=f"Sample support issue #{i + 1}",
-                                message=(
-                                    f"I need assistance with invoice and service issue #{i + 1} "
-                                    f"from last week."
-                                ),
-                                client_id=client.client_id,
-                            )
-                        )
+        next_idx = len(pool) + 1
+        while len(pool) < payload.num_tickets:
+            pool.append(
+                self.router.create_ticket(
+                    TicketCreate(
+                        customer_id=f"STUDY-{next_idx:03d}",
+                        subject=f"Sample support issue #{next_idx}",
+                        message=(
+                            f"I need assistance with invoice and service issue #{next_idx} "
+                            f"from last week."
+                        ),
+                        client_id=client.client_id,
                     )
-            else:
-                base = list(pool)
-                while len(pool) < payload.num_tickets:
-                    pool.append(base[len(pool) % len(base)])
+                )
+            )
+            next_idx += 1
 
         selected = pool[: payload.num_tickets]
         half = payload.num_tickets // 2

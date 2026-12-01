@@ -1,8 +1,9 @@
 client_id: acme_support
 display_name: Acme Enterprise Support
 taxonomy_version: v1.0
-confidence_threshold: 0.70
-draft_check_threshold: 0.70
+# Calibrated on validation split in eval/results/hpo_runs.json
+confidence_threshold: 0.60
+draft_check_threshold: 0.40
 policy_file: acme_policy.md
 
 priority_levels:

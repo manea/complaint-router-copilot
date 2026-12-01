@@ -46,10 +46,18 @@ class Settings(BaseSettings):
         description="Embedding model backend ('hash' deterministic 384-d or 'bge' CPU model).",
     )
     hybrid_alpha: float = Field(
-        default=0.65,
+        default=1.0,
         ge=0.0,
         le=1.0,
         description="Weight on dense cosine similarity vs lexical BM25 in hybrid recall.",
+    )
+    cors_allow_origins: str = Field(
+        default=(
+            "http://localhost:3000,http://127.0.0.1:3000,"
+            "http://localhost:5173,http://127.0.0.1:5173,"
+            "http://127.0.0.1:5175,http://127.0.0.1:5176"
+        ),
+        description="Comma-separated browser origins allowed by CORS middleware.",
     )
     openrouter_api_key: SecretStr | None = Field(
         default=None,
@@ -84,3 +92,8 @@ class Settings(BaseSettings):
             return False
         raw = self.openrouter_api_key.get_secret_value().strip()
         return bool(raw) and raw.lower() not in _PLACEHOLDER_KEYS
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse comma-separated CORS_ALLOW_ORIGINS into stripped origin entries."""
+        return [origin.strip() for origin in self.cors_allow_origins.split(",") if origin.strip()]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import builtins
+import logging
 import math
 import os
 import re
@@ -61,10 +63,28 @@ def test_hash_and_bge_embedding_models_and_pgvector_literal() -> None:
     lit = format_pgvector_literal([0.1, -0.25, 0.5])
     assert lit == "[0.100000,-0.250000,0.500000]"
 
-    # LocalBGEEmbeddingModel falls back cleanly to 384-dim vectors when fastembed absent
+    # LocalBGEEmbeddingModel logs warning cleanly when falling back to HashEmbeddingModel
     bge = LocalBGEEmbeddingModel(fallback_to_hash=True)
     bge_vecs = bge.embed(["VPN connectivity error on MacBook"])
     assert len(bge_vecs) == 1 and len(bge_vecs[0]) == 384
+
+
+def test_bge_fallback_emits_warning_when_fastembed_missing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    real_import = builtins.__import__
+
+    def fake_import(name: str, *args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+        if name == "fastembed":
+            raise ImportError("simulated missing fastembed")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    bge = LocalBGEEmbeddingModel(fallback_to_hash=True)
+    with caplog.at_level(logging.WARNING, logger="complaint_router.embeddings"):
+        vecs = bge.embed(["Duplicate invoice charge"])
+    assert len(vecs) == 1 and len(vecs[0]) == 384
+    assert any("HashEmbeddingModel" in rec.message for rec in caplog.records)
 
 
 def test_hybrid_case_store_supports_tunable_alpha_and_client_isolation() -> None:

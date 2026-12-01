@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Request, status
+from fastapi import FastAPI, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -230,7 +230,7 @@ def create_app(
     )
     fastapi_app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cfg.cors_origins_list,
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -238,67 +238,7 @@ def create_app(
     fastapi_app.state.service = service
     fastapi_app.state.settings = cfg
 
-    @fastapi_app.exception_handler(RequestValidationError)
-    async def validation_exception_handler(
-        _request: Request, exc: RequestValidationError
-    ) -> JSONResponse:
-        raw_errors = [dict(e) for e in exc.errors()]
-        offending = _extract_offending_fields(raw_errors)
-        sanitized_errors = [
-            {
-                "loc": list(e.get("loc", ())),
-                "msg": str(e.get("msg", "Invalid value")),
-                "type": str(e.get("type", "value_error")),
-            }
-            for e in raw_errors
-        ]
-        field_list = ", ".join(offending)
-        return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            content={
-                "error": "validation_error",
-                "message": f"Invalid request payload; offending field(s): {field_list}",
-                "offending_fields": offending,
-                "detail": sanitized_errors,
-            },
-        )
-
-    def _handle_service_errors(exc: Exception) -> HTTPException:
-        if isinstance(exc, UnknownClientError):
-            return HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={
-                    "error": "unknown_client",
-                    "message": str(exc),
-                    "offending_fields": ["client_id"],
-                },
-            )
-        if isinstance(exc, InvalidQueueError):
-            return HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={
-                    "error": "invalid_queue",
-                    "message": str(exc),
-                    "offending_fields": ["approved_queue"],
-                },
-            )
-        if isinstance(exc, (TicketNotFoundError, StudySessionNotFoundError)):
-            return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-        if isinstance(exc, StaleDraftHashError):
-            return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-        if isinstance(exc, ProviderRateLimitError):
-            return HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
-            )
-        if isinstance(exc, ProviderTimeoutError):
-            return HTTPException(
-                status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=str(exc)
-            )
-        if isinstance(exc, (ProviderUnavailableError, ProviderError)):
-            return HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
-            )
-        raise exc
+    _register_exception_handlers(fastapi_app)
 
     @fastapi_app.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
@@ -341,10 +281,7 @@ def create_app(
         tags=["tickets"],
     )
     def create_ticket(payload: TicketCreate) -> TicketDetail:
-        try:
-            return service.create_ticket(payload)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.create_ticket(payload)
 
     @fastapi_app.post(
         "/tickets/batch",
@@ -353,10 +290,7 @@ def create_app(
         tags=["tickets"],
     )
     def create_tickets_batch(payload: TicketBatchCreate) -> TicketBatchResponse:
-        try:
-            return TicketBatchResponse(results=service.create_tickets_batch(payload.tickets))
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return TicketBatchResponse(results=service.create_tickets_batch(payload.tickets))
 
     @fastapi_app.get("/tickets", response_model=list[TicketDetail], tags=["tickets"])
     def list_tickets(
@@ -374,10 +308,7 @@ def create_app(
 
     @fastapi_app.get("/tickets/{ticket_id}", response_model=TicketDetail, tags=["tickets"])
     def get_ticket(ticket_id: str) -> TicketDetail:
-        try:
-            return service.get_ticket(ticket_id)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.get_ticket(ticket_id)
 
     @fastapi_app.post(
         "/tickets/{ticket_id}/draft",
@@ -385,10 +316,7 @@ def create_app(
         tags=["copilot"],
     )
     def generate_draft(ticket_id: str) -> DraftResponse:
-        try:
-            return service.generate_draft(ticket_id)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.generate_draft(ticket_id)
 
     @fastapi_app.post(
         "/tickets/{ticket_id}/check",
@@ -396,10 +324,7 @@ def create_app(
         tags=["copilot"],
     )
     def check_draft(ticket_id: str, payload: DraftCheckRequest) -> DraftCheckResponse:
-        try:
-            return service.check_draft(ticket_id, payload.draft_text)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.check_draft(ticket_id, payload.draft_text)
 
     @fastapi_app.post(
         "/tickets/{ticket_id}/send",
@@ -407,10 +332,7 @@ def create_app(
         tags=["copilot"],
     )
     def send_draft(ticket_id: str, payload: SendDraftRequest) -> SendDraftResponse:
-        try:
-            return service.send_draft(ticket_id, payload)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.send_draft(ticket_id, payload)
 
     @fastapi_app.post(
         "/tickets/{ticket_id}/review",
@@ -418,10 +340,7 @@ def create_app(
         tags=["review"],
     )
     def review_ticket(ticket_id: str, payload: ReviewDecisionRequest) -> TicketDetail:
-        try:
-            return service.review_ticket(ticket_id, payload)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.review_ticket(ticket_id, payload)
 
     @fastapi_app.get("/audit", response_model=list[AuditRecord], tags=["audit"])
     def list_audit() -> list[AuditRecord]:
@@ -434,10 +353,7 @@ def create_app(
         tags=["study"],
     )
     def start_study_session(payload: StudySessionCreate) -> StudySessionStatus:
-        try:
-            return service.start_study_session(payload)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.start_study_session(payload)
 
     @fastapi_app.get(
         "/study/sessions/{session_id}/next",
@@ -445,10 +361,7 @@ def create_app(
         tags=["study"],
     )
     def get_next_study_item(session_id: str) -> StudyItemOut | None:
-        try:
-            return service.get_next_study_item(session_id)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.get_next_study_item(session_id)
 
     @fastapi_app.post(
         "/study/sessions/{session_id}/submit",
@@ -458,10 +371,7 @@ def create_app(
     def submit_study_item(
         session_id: str, payload: StudySubmitRequest
     ) -> StudySessionStatus:
-        try:
-            return service.submit_study_item(session_id, payload)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.submit_study_item(session_id, payload)
 
     @fastapi_app.get(
         "/study/sessions/{session_id}/export",
@@ -469,12 +379,98 @@ def create_app(
         tags=["study"],
     )
     def export_blinded_study(session_id: str) -> list[StudyBlindedExportRow]:
-        try:
-            return service.export_blinded_study_rows(session_id)
-        except Exception as exc:
-            raise _handle_service_errors(exc) from exc
+        return service.export_blinded_study_rows(session_id)
 
     return fastapi_app
+
+
+def _register_exception_handlers(fastapi_app: FastAPI) -> None:
+    """Register centralized FastAPI exception handlers preserving API contracts."""
+
+    @fastapi_app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        raw_errors = [dict(e) for e in exc.errors()]
+        offending = _extract_offending_fields(raw_errors)
+        sanitized_errors = [
+            {
+                "loc": list(e.get("loc", ())),
+                "msg": str(e.get("msg", "Invalid value")),
+                "type": str(e.get("type", "value_error")),
+            }
+            for e in raw_errors
+        ]
+        field_list = ", ".join(offending)
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={
+                "error": "validation_error",
+                "message": f"Invalid request payload; offending field(s): {field_list}",
+                "offending_fields": offending,
+                "detail": sanitized_errors,
+            },
+        )
+
+    @fastapi_app.exception_handler(UnknownClientError)
+    async def unknown_client_handler(
+        _request: Request, exc: UnknownClientError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={
+                "detail": {
+                    "error": "unknown_client",
+                    "message": str(exc),
+                    "offending_fields": ["client_id"],
+                }
+            },
+        )
+
+    @fastapi_app.exception_handler(InvalidQueueError)
+    async def invalid_queue_handler(
+        _request: Request, exc: InvalidQueueError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={
+                "detail": {
+                    "error": "invalid_queue",
+                    "message": str(exc),
+                    "offending_fields": ["approved_queue"],
+                }
+            },
+        )
+
+    @fastapi_app.exception_handler(TicketNotFoundError)
+    @fastapi_app.exception_handler(StudySessionNotFoundError)
+    async def not_found_handler(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": str(exc)})
+
+    @fastapi_app.exception_handler(StaleDraftHashError)
+    async def stale_hash_handler(_request: Request, exc: StaleDraftHashError) -> JSONResponse:
+        return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)})
+
+    @fastapi_app.exception_handler(ProviderRateLimitError)
+    async def rate_limit_handler(
+        _request: Request, exc: ProviderRateLimitError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, content={"detail": str(exc)}
+        )
+
+    @fastapi_app.exception_handler(ProviderTimeoutError)
+    async def timeout_handler(_request: Request, exc: ProviderTimeoutError) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT, content={"detail": str(exc)}
+        )
+
+    @fastapi_app.exception_handler(ProviderUnavailableError)
+    @fastapi_app.exception_handler(ProviderError)
+    async def provider_unavailable_handler(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content={"detail": str(exc)}
+        )
 
 
 app = create_app()

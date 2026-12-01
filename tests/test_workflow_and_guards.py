@@ -346,3 +346,60 @@ def test_send_unchanged_and_discard_outcomes(client: TestClient) -> None:
     assert s2.status_code == 200
     assert s2.json()["outcome"] == "discarded"
     assert s2.json()["status"] == "discarded"
+
+
+def test_study_session_synthesizes_unique_tickets_when_pool_is_smaller(
+    client: TestClient,
+) -> None:
+    # Seed exactly 1 ticket first, then request a 4-ticket study session -> zero duplicates
+    seed_t = client.post(
+        "/tickets",
+        json={
+            "customer_id": "C-880",
+            "subject": "Invoice question",
+            "message": "Need help checking my duplicate payment invoice charge.",
+        },
+    )
+    assert seed_t.status_code == 201
+
+    sess = client.post(
+        "/study/sessions",
+        json={"participant_id": "P-UNIQ", "client_id": "acme_support", "num_tickets": 4},
+    )
+    assert sess.status_code == 201
+    sid = sess.json()["session_id"]
+
+    seen_ticket_ids: list[str] = []
+    for _ in range(4):
+        item = client.get(f"/study/sessions/{sid}/next").json()
+        seen_ticket_ids.append(item["ticket_id"])
+        sub = client.post(
+            f"/study/sessions/{sid}/submit",
+            json={
+                "item_index": item["item_index"],
+                "reply_text": "Thank you for contacting support; please confirm your invoice ID.",
+                "handling_time_ms": 9_000,
+                "draft_hash": item["draft_hash"],
+            },
+        )
+        assert sub.status_code == 200
+    assert len(set(seen_ticket_ids)) == 4
+
+
+def test_cors_origins_setting_enforces_configured_origins(
+    settings: Settings, stub_retriever: StubCaseRetriever
+) -> None:
+    cfg = settings.model_copy(update={"cors_allow_origins": "https://app.example.com"})
+    assert cfg.cors_origins_list == ["https://app.example.com"]
+    app = create_app(
+        settings=cfg,
+        decision_model=StubDecisionModel(),
+        draft_llm=StubDraftLLM(),
+        retriever=stub_retriever,
+        registry=TaxonomyRegistry(cfg.configs_dir),
+    )
+    tc = TestClient(app)
+    allowed = tc.get("/health", headers={"Origin": "https://app.example.com"})
+    assert allowed.headers.get("access-control-allow-origin") == "https://app.example.com"
+    disallowed = tc.get("/health", headers={"Origin": "https://evil.example.net"})
+    assert "access-control-allow-origin" not in disallowed.headers

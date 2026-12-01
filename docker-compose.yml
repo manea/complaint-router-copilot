@@ -26,7 +26,8 @@ services:
       PROVIDER_MODE: ${PROVIDER_MODE:-stub}
       DATABASE_BACKEND: postgres
       EMBEDDINGS_BACKEND: ${EMBEDDINGS_BACKEND:-hash}
-      HYBRID_ALPHA: ${HYBRID_ALPHA:-0.65}
+      HYBRID_ALPHA: ${HYBRID_ALPHA:-1.0}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-your_key_here}
       JEV_MODEL: ${JEV_MODEL:-typesafe/jev-1.14}
       DRAFT_MODEL: ${DRAFT_MODEL:-openai/gpt-4o-mini}

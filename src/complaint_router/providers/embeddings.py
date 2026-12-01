@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 from typing import Any
 
 from complaint_router.config import Settings
 from complaint_router.providers.base import EmbeddingModel
+
+_logger = logging.getLogger("complaint_router.embeddings")
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _STOPWORDS = frozenset(
@@ -102,6 +105,10 @@ class LocalBGEEmbeddingModel:
             from fastembed import TextEmbedding  # type: ignore[import-not-found]
         except ImportError as exc:
             if self._fallback_to_hash:
+                _logger.warning(
+                    "fastembed not installed; falling back to HashEmbeddingModel. "
+                    "Install with `uv sync --extra dense` for real BGE embeddings."
+                )
                 return None
             raise RuntimeError(
                 "fastembed is not installed; install with `uv sync --extra dense` "
