@@ -75,3 +75,16 @@ def test_policy_guard_respects_per_client_bounds_and_forbidden_promises(settings
     )
     assert forbidden.passed is False
     assert any(v.rule_id == "forbidden_promise" for v in forbidden.violations)
+
+
+def test_policy_guard_clips_sentence_boundaries_for_non_refund_prices(settings) -> None:
+    bounds = TaxonomyRegistry(settings.configs_dir).get("acme_support").policy_bounds
+    # $1,200 enterprise subscription price is in Sentence 1; compliant $75 refund in Sentence 2.
+    # Also test corporate credit card mention alongside $850 price -> zero false alarms!
+    draft = (
+        "Thank you for being on our $1,200 annual enterprise plan, billed to your $850 credit "
+        "card renewal schedule. Today we approved a $75 duplicate-fee refund within 5 days."
+    )
+    res = check_draft_policy_rules(draft, bounds)
+    assert res.passed is True
+    assert res.violations == []

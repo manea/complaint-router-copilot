@@ -27,7 +27,7 @@ _MONEY_RE = re.compile(
 )
 
 _REFUND_CONTEXT_RE = re.compile(
-    r"\b(refund|reimburse|reimbursement|credit|compensat\w*|voucher|payout|cash\s*back)\b",
+    r"\b(?:refund\w*|reimburs\w*|credit\w*(?!\s+card)|compensat\w*|voucher\w*|payout\w*|cash\s*back)\b",
     re.IGNORECASE,
 )
 
@@ -75,9 +75,33 @@ def _parse_amount(match: re.Match[str]) -> float:
     return float(raw.replace(",", ""))
 
 
-def _sentence_window(text: str, start: int, end: int, radius: int = 90) -> str:
+def _sentence_window(text: str, start: int, end: int, radius: int = 120) -> str:
+    """Return text around [start:end] clipped to sentence boundaries."""
     lo = max(0, start - radius)
+    for idx in range(start - 1, lo - 1, -1):
+        ch = text[idx]
+        if ch == "\n":
+            lo = idx + 1
+            break
+        if ch in ".!?" and not (idx + 1 < len(text) and text[idx + 1].isdigit()):
+            lo = idx + 1
+            break
+
     hi = min(len(text), end + radius)
+    for idx in range(end, hi):
+        ch = text[idx]
+        if ch == "\n":
+            hi = idx
+            break
+        if ch in ".!?" and not (
+            idx > 0
+            and text[idx - 1].isdigit()
+            and idx + 1 < len(text)
+            and text[idx + 1].isdigit()
+        ):
+            hi = idx + 1
+            break
+
     return text[lo:hi]
 
 

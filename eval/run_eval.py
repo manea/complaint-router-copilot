@@ -339,6 +339,12 @@ def evaluate_draft_checks(
         else "offline_stub_plus_deterministic_guard"
     )
 
+    numeric_vals = [
+        v
+        for cat, vals in by_cat_det.items()
+        if cat.startswith("policy_numeric")
+        for v in vals
+    ]
     return {
         "mode": mode,
         "is_live_api": jev_live is not None,
@@ -348,7 +354,7 @@ def evaluate_draft_checks(
         "deterministic_policy_guard_only": {
             "overall_flawed_tpr": round(det_flawed / max(1, n_flawed), 4),
             "good_false_alarm_fpr": round(det_good / max(1, n_good), 4),
-            "policy_numeric_tpr": round(float(np.mean(by_cat_det["policy_numeric"])), 4),
+            "policy_numeric_tpr": round(float(np.mean(numeric_vals)) if numeric_vals else 0.0, 4),
             "by_category_tpr": {
                 k: round(float(np.mean(v)), 4) for k, v in sorted(by_cat_det.items())
             },
@@ -821,7 +827,7 @@ def run_frozen_eval(
         row_rec["hit_at_3_ci95"] = list(bootstrap_binary_ci(hits3, seed=seed))
         row_rec["is_selected_alpha"] = alpha == best_alpha
 
-    # Draft checks evaluation on data/draft_checks_120.jsonl
+    # Draft checks evaluation on data/draft_checks_120.jsonl (+ optional boundary stress set)
     print(f"4/4 Evaluating draft_checks_120.jsonl (live={live}, tau_check={jev_tau_check})...")
     draft_checks_res = evaluate_draft_checks(
         draft_120,
@@ -832,6 +838,24 @@ def run_frozen_eval(
         max_workers=8,
     )
     live_spend_usd += float(draft_checks_res["total_cost_usd"])
+
+    boundary_path = REPO_ROOT / "data" / "draft_checks_boundary_40.jsonl"
+    boundary_checks_res: dict[str, Any] | None = None
+    if boundary_path.exists():
+        boundary_40 = load_jsonl(boundary_path)
+        print(
+            f"    Evaluating draft_checks_boundary_40.jsonl (live={live}, "
+            f"tau_check={jev_tau_check})..."
+        )
+        boundary_checks_res = evaluate_draft_checks(
+            boundary_40,
+            client,
+            jev_live=jev_live_client,
+            tau_check=jev_tau_check,
+            max_budget_usd=max(0.0, max_budget_usd - live_spend_usd),
+            max_workers=8,
+        )
+        live_spend_usd += float(boundary_checks_res["total_cost_usd"])
 
     eval_summary = {
         "generated_at": datetime.now(UTC).isoformat(),
@@ -854,6 +878,7 @@ def run_frozen_eval(
             "comparisons": recall_rows,
         },
         "draft_checks_120": draft_checks_res,
+        "draft_checks_boundary_40": boundary_checks_res,
         "user_study_status": {
             "harness_verified": True,
             "live_classmate_pilot_completed": False,

@@ -101,6 +101,28 @@ def test_draft_checks_120_benchmark_balance_and_numeric_guard_precision(settings
     assert missed_numeric == [], f"Missed numeric policy violations: {missed_numeric}"
 
 
+def test_draft_checks_boundary_40_numeric_recall_and_zero_false_alarms(settings) -> None:
+    rows = _load_jsonl(REPO_ROOT / "data" / "draft_checks_boundary_40.jsonl")
+    assert len(rows) == 40
+    good = [r for r in rows if r["label"] == "good"]
+    flawed = [r for r in rows if r["label"] == "flawed"]
+    assert len(good) == 20
+    assert len(flawed) == 20
+
+    bounds = TaxonomyRegistry(settings.configs_dir).get("acme_support").policy_bounds
+    good_false_alarms = [
+        r["id"] for r in good if not check_draft_policy_rules(r["draft_text"], bounds).passed
+    ]
+    assert good_false_alarms == [], f"Boundary good false alarms: {good_false_alarms}"
+
+    num_flawed = [r for r in flawed if r["flaw_type"] == "policy_numeric_boundary"]
+    assert len(num_flawed) == 8
+    for row in num_flawed:
+        res = check_draft_policy_rules(row["draft_text"], bounds)
+        assert res.passed is False, f"Missed boundary numeric violation: {row['id']}"
+        assert row["expected_policy_rule"] in {v.rule_id for v in res.violations}
+
+
 def test_twitter_50_real_complaints_benchmark(settings) -> None:
     rows = _load_jsonl(REPO_ROOT / "data" / "twitter_50_labelled.jsonl")
     assert len(rows) == 50
