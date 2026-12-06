@@ -2,5 +2,6 @@ component,model,n_configs,best_params,val_primary_metric,val_primary_score,val_s
 routing,bge_zero_shot_yaml_prototype,24,"{""template"": ""label_desc_keywords"", ""temperature"": 0.08, ""tau_route"": 0.2}",macro_f1,0.2639,0.2875
 routing,tfidf_logistic_regression,24,"{""ngram_range"": [1, 2], ""max_features"": 15000, ""C"": 4.0, ""class_weight"": ""balanced"", ""tau_route"": 0.45}",macro_f1,0.5686,0.5474
 routing,tfidf_calibrated_linear_svc,24,"{""ngram_range"": [1, 2], ""max_features"": 15000, ""C"": 2.0, ""calibration_method"": ""isotonic"", ""tau_route"": 0.45}",macro_f1,0.6095,0.5949
-routing,jev_live_typesafe_1_14,13,"{""model_id"": ""typesafe/jev-1.14"", ""tau_route"": 0.6, ""tau_check"": 0.4}",macro_f1,0.2706,0.2812
+routing,jev_live_typesafe_1_14,13,"{""model_id"": ""typesafe/jev-1.14"", ""tau_route"": 0.7, ""tau_check"": 0.4}",macro_f1,0.275,0.2875
+routing,openrouter_llm_fallback_live,7,"{""model_id"": ""openai/gpt-4o-mini"", ""tau_route"": 0.8}",macro_f1,0.3061,0.2938
 retrieval,hybrid_bge_small_bm25,5,"{""alpha"": 1.0}",hit_at_3,0.775,0.715
