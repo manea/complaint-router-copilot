@@ -1313,10 +1313,12 @@ manual-only tickets) enters reply quality (n=36) without within-subject timing p
 <table>
 <thead>
 <tr>
-<th>Blinded Rubric Dimension (n=36 Replies)</th>
-<th class="num">Human Grader <code>G-6CGA</code> (Man &rarr; Cop)</th>
-<th class="num">Automated Blind Judge Haiku 4.5 (Man &rarr; Cop)</th>
-<th class="num">Quad. Weighted &kappa;</th>
+<th style="width:28%;">Blinded Rubric Dimension (n=36)</th>
+<th class="num" style="white-space:normal; width:28%;">
+Human Grader <code>G-6CGA</code><br/>(Man &rarr; Cop)</th>
+<th class="num" style="white-space:normal; width:29%;">
+Automated Blind Judge<br/>Haiku 4.5 (Man &rarr; Cop)</th>
+<th class="num" style="white-space:normal; width:15%;">Quad.<br/>Weighted &kappa;</th>
 </tr>
 </thead>
 <tbody>
