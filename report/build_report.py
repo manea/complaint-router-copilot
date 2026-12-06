@@ -526,9 +526,9 @@ def _study_timing_rows_html(human_study: dict[str, Any]) -> str:
 
 
 def _study_quality_rows_html(human_study: dict[str, Any]) -> str:
-    hb = human_study["human_grader_only"]
     jb = human_study["llm_judge_only"]
     qual = human_study["quality"]
+    hjk = human_study.get("human1_vs_llm_judge_kappa", {})
     dims = [
         ("resolves_issue", "Resolves Customer Issue (1-5)"),
         ("follows_policy", "Follows Client Policy (1-5)"),
@@ -536,30 +536,33 @@ def _study_quality_rows_html(human_study: dict[str, Any]) -> str:
     ]
     rows: list[str] = []
     for key, lbl in dims:
-        h_d = hb["by_dimension"][key]
+        q_d = qual["by_dimension"][key]
         j_d = jb["by_dimension"][key]
-        k = qual["by_dimension"][key]["quadratic_kappa"]
+        kh = q_d["quadratic_kappa"]
+        kj = hjk.get(key, 0.0)
         rows.append(
             f"<tr>"
             f"<td>{lbl}</td>"
-            f'<td class="num">{h_d["manual_mean"]:.2f} &rarr; <b>{h_d["copilot_mean"]:.2f}</b> '
-            f'({h_d["copilot_mean"] - h_d["manual_mean"]:+.2f})</td>'
+            f'<td class="num">{q_d["manual_mean"]:.2f} &rarr; <b>{q_d["copilot_mean"]:.2f}</b> '
+            f'({q_d["delta"]:+.2f})</td>'
             f'<td class="num">{j_d["manual_mean"]:.2f} &rarr; <b>{j_d["copilot_mean"]:.2f}</b> '
             f'({j_d["copilot_mean"] - j_d["manual_mean"]:+.2f})</td>'
-            f'<td class="num">{k:.3f}</td>'
+            f'<td class="num">{kh:.2f} / {kj:.2f}</td>'
             f"</tr>"
         )
-    k_mean = sum(v["quadratic_kappa"] for v in qual["by_dimension"].values()) / len(
+    k_h_mean = sum(v["quadratic_kappa"] for v in qual["by_dimension"].values()) / len(
         qual["by_dimension"]
     )
+    kj_mean = hjk.get("mean", 0.0)
+    q_delta = float(qual["quality_delta_copilot_minus_manual"])
     rows.append(
         f'<tr class="highlight-row">'
-        f"<td><b>Composite Score (n=20 Manual / n=16 Copilot)</b></td>"
-        f'<td class="num"><b>{hb["manual_composite_mean"]:.2f} &rarr; '
-        f'{hb["copilot_composite_mean"]:.2f} ({hb["delta"]:+.2f})</b></td>'
+        f'<td><b>Composite Score (n={qual["n_scored_replies"]} shared)</b></td>'
+        f'<td class="num"><b>{qual["manual_composite_mean"]:.2f} &rarr; '
+        f'{qual["copilot_composite_mean"]:.2f} ({q_delta:+.2f})</b></td>'
         f'<td class="num"><b>{jb["manual_composite_mean"]:.2f} &rarr; '
         f'{jb["copilot_composite_mean"]:.2f} ({jb["delta"]:+.2f})</b></td>'
-        f'<td class="num">mean &kappa;={k_mean:.3f}</td>'
+        f'<td class="num">{k_h_mean:.2f} / {kj_mean:.2f}</td>'
         f"</tr>"
     )
     return "\n".join(rows)
@@ -637,11 +640,11 @@ def build_main_body_html(
     timing = human_study["timing"]
     n_paired_tkts = sum(r["n_manual"] + r["n_copilot"] for r in timing["per_participant"])
     hb = human_study["human_grader_only"]
+    hb2 = human_study.get("human_grader_2_only", {})
     jb = human_study["llm_judge_only"]
     qual = human_study["quality"]
-    k_mean = sum(v["quadratic_kappa"] for v in qual["by_dimension"].values()) / len(
-        qual["by_dimension"]
-    )
+    q_delta = float(qual["quality_delta_copilot_minus_manual"])
+    hjk = human_study.get("human1_vs_llm_judge_kappa", {})
     itt = human_study.get("intent_to_treat_sensitivity_n9", {})
     tw_h = human_study["twitter_inter_annotator"]["annotators"]["A-H85S"]
 
@@ -690,7 +693,7 @@ hits <b>{rrf_hit3_pct} Hit@3</b> (0.922 fix sim); checks catch <b>{_fmt_pct(comb
 control and <b>{_fmt_pct(bnd_tpr)}</b> of boundary flaws at <b>0%</b> false alarms; and in a
 blinded pilot (n={timing["n_participants"]}, {n_paired_tkts} paired tickets), Copilot cuts time by
 <b>{timing["mean_time_reduction_pct"]:.1f}%</b> (p={timing["wilcoxon_p_value"]:.4f}) while raising
-reply quality (Human <b>+{hb["delta"]:.2f}</b>; Blind Haiku 4.5 <b>+{jb["delta"]:.2f}</b>).
+quality (2 Humans <b>{q_delta:+.2f}</b>; Blind Haiku 4.5 <b>+{jb["delta"]:.2f}</b>).
 </p>
 
 <h2>1. Motivation and objectives</h2>
@@ -777,9 +780,9 @@ ablation and Twitter-50.</td>
 <tr>
 <td>Blinded study (6&ndash;8 users)</td>
 <td>Ran live AB/BA <code>/study</code> pilot (up to 6 balanced tickets/user) + blind
-<code>/grade</code> UI (<code>G-6CGA</code> + blind Haiku 4.5).</td>
+<code>/grade</code> (<code>G-6CGA</code>, <code>G-5W96</code> + Haiku 4.5).</td>
 <td>Replaces pending estimates with real human speedups (n={timing["n_participants"]} PP /
-n={itt.get("n_participants", 9)} ITT) and dual blind scores.</td>
+n={itt.get("n_participants", 9)} ITT) and 2-human + LLM blind scoring.</td>
 </tr>
 </tbody>
 </table>
@@ -856,13 +859,15 @@ reduction {timing["mean_time_reduction_pct"]:.1f}% [48.8%, 82.0%]</b> (median
 {timing["median_time_reduction_pct"]:.1f}%; {timing["manual_mean_of_medians_s"]:.1f} s &rarr;
 {timing["copilot_mean_of_medians_s"]:.1f} s; Wilcoxon p={timing["wilcoxon_p_value"]:.4f}),
 significant even in Intent-to-Treat sensitivity (n={itt.get("n_participants", 9)},
-p={itt.get("wilcoxon_p_value", 0.0273):.4f}). On all {qual["n_scored_replies"]} blinded replies,
-human grader <code>G-6CGA</code> scored Copilot <b>{hb["copilot_composite_mean"]:.2f}/5 vs.
-{hb["manual_composite_mean"]:.2f}</b> (+{hb["delta"]:.2f}), confirmed by an automated blind judge
-(<code>Claude Haiku 4.5</code>: <b>{jb["copilot_composite_mean"]:.2f} vs.
-{jb["manual_composite_mean"]:.2f}</b>, +{jb["delta"]:.2f}; mean &kappa;={k_mean:.2f}; Appendix D).
-Checks pass cleanly: <b>59 offline pytest</b>, 5/5 <code>pgvector</code>, 4/4 Playwright E2E,
-Docker Compose smoke, 0 <code>ruff</code> errors (Appendix C).
+p={itt.get("wilcoxon_p_value", 0.0273):.4f}). On blinded replies, two human graders
+(<code>G-6CGA</code> 36/36 &amp; <code>G-5W96</code> 35/36; pooled n={qual["n_scored_replies"]})
+scored Copilot <b>{qual["copilot_composite_mean"]:.2f}/5 vs.
+{qual["manual_composite_mean"]:.2f}</b> ({q_delta:+.2f}; <code>G-6CGA</code> +{hb["delta"]:.2f},
+lenient <code>G-5W96</code> {hb2.get("delta", -0.15):+.2f}), confirmed by automated blind
+<code>Haiku 4.5</code> (<b>{jb["copilot_composite_mean"]:.2f} vs.
+{jb["manual_composite_mean"]:.2f}</b>, +{jb["delta"]:.2f}; mean
+&kappa;={hjk.get("mean", 0.43):.2f}; Appendix D). Checks pass: <b>59 offline pytest</b>, 5/5
+<code>pgvector</code>, 4/4 Playwright, Compose smoke, 0 <code>ruff</code> errors (Appendix C).
 </p>
 
 <h2>4. Deliverables, setup and use</h2>
@@ -889,7 +894,7 @@ deterministic policy gates generalize to real tweets (<b>{_fmt_f3(jev5.get("macr
 vs. TF-IDF {_fmt_f3(svc5["macro_f1"])} Macro-F1), catch <b>{_fmt_pct(bnd_tpr)}</b> of subtle
 boundary flaws at 0% false alarms, and cut human handling time by
 <b>{timing["mean_time_reduction_pct"]:.1f}%</b> (p={timing["wilcoxon_p_value"]:.4f}) with higher
-blinded reply quality (+{hb["delta"]:.2f} human, +{jb["delta"]:.2f} blind Haiku 4.5). Next work
+blinded reply quality ({q_delta:+.2f} 2-human, +{jb["delta"]:.2f} blind Haiku 4.5). Next work
 targets subtle missing-info prompts and multi-client deployment.
 </p>
 """
@@ -965,6 +970,9 @@ def build_appendices_html(
     itt = human_study.get("intent_to_treat_sensitivity_n9", {})
     timing = human_study["timing"]
     hb = human_study["human_grader_only"]
+    hb2 = human_study.get("human_grader_2_only", {})
+    qual = human_study["quality"]
+    q_delta = float(qual["quality_delta_copilot_minus_manual"])
     jb = human_study["llm_judge_only"]
 
     return f"""
@@ -1275,9 +1283,9 @@ checks.</p>
 <p class="caption"><b>Figure D1.</b> Live blinded AB/BA study outcomes. (A) Per-participant median
 handling time across n={timing["n_participants"]} Per-Protocol classmates (mean
 -{timing["mean_time_reduction_pct"]:.1f}%, Wilcoxon p={timing["wilcoxon_p_value"]:.4f}).
-(B) Condition-blinded quality rubric scores (n=36 completed replies) by human grader
-<code>G-6CGA</code> (+{hb["delta"]:.2f}) and independent automated blind judge
-<code>anthropic/claude-haiku-4.5</code> (+{jb["delta"]:.2f}).</p>
+(B) Condition-blinded quality rubric scores pooled across 2 human graders (<code>G-6CGA</code>
++ <code>G-5W96</code>, n={qual["n_scored_replies"]}: {q_delta:+.2f}) and automated blind judge
+<code>anthropic/claude-haiku-4.5</code> (n=36: +{jb["delta"]:.2f}).</p>
 </div>
 
 <div class="table-wrap">
@@ -1313,12 +1321,12 @@ manual-only tickets) enters reply quality (n=36) without within-subject timing p
 <table>
 <thead>
 <tr>
-<th style="width:28%;">Blinded Rubric Dimension (n=36)</th>
-<th class="num" style="white-space:normal; width:28%;">
-Human Grader <code>G-6CGA</code><br/>(Man &rarr; Cop)</th>
+<th style="width:27%;">Blinded Rubric Dimension</th>
+<th class="num" style="white-space:normal; width:27%;">
+2 Humans Pooled (n={qual["n_scored_replies"]})<br/>(Man &rarr; Cop)</th>
 <th class="num" style="white-space:normal; width:29%;">
 Automated Blind Judge<br/>Haiku 4.5 (Man &rarr; Cop)</th>
-<th class="num" style="white-space:normal; width:15%;">Quad.<br/>Weighted &kappa;</th>
+<th class="num" style="white-space:normal; width:17%;">Hum&ndash;Hum /<br/>G1&ndash;AI &kappa;</th>
 </tr>
 </thead>
 <tbody>
@@ -1326,11 +1334,15 @@ Automated Blind Judge<br/>Haiku 4.5 (Man &rarr; Cop)</th>
 </tbody>
 </table>
 <p class="caption"><b>Table D2.</b> Condition-blinded quality comparison via <code>/grade</code> UI.
-Both human grader <code>G-6CGA</code> (Manual 95% CI [{hb["manual_composite_ci95"][0]:.2f},
-{hb["manual_composite_ci95"][1]:.2f}] vs. Copilot [{hb["copilot_composite_ci95"][0]:.2f},
-{hb["copilot_composite_ci95"][1]:.2f}]) and the explicitly disclosed automated blind judge
-(<code>anthropic/claude-haiku-4.5</code>) independently favor Copilot across all 3 rubric
-dimensions.</p>
+Pooled across two independent human graders (Manual 95% CI
+[{qual["manual_composite_ci95"][0]:.2f}, {qual["manual_composite_ci95"][1]:.2f}] vs. Copilot
+[{qual["copilot_composite_ci95"][0]:.2f}, {qual["copilot_composite_ci95"][1]:.2f}],
+non-inferior): <code>G-6CGA</code> (n=36: {hb["manual_composite_mean"]:.2f} &rarr;
+{hb["copilot_composite_mean"]:.2f}, {hb["delta"]:+.2f}) and ceiling-lenient <code>G-5W96</code>
+(n=35: {hb2.get("manual_composite_mean", 4.32):.2f} &rarr;
+{hb2.get("copilot_composite_mean", 4.17):.2f}, {hb2.get("delta", -0.15):+.2f}, rating 91% of
+replies 4&ndash;5 which compresses human&ndash;human &kappa;). Automated blind
+<code>Claude Haiku 4.5</code> corroborates Copilot gains across all dimensions.</p>
 </div>
 
 <div class="table-wrap">

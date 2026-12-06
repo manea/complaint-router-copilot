@@ -75,41 +75,41 @@
     ]
   },
   "quality": {
-    "n_scored_replies": 36,
-    "manual_composite_mean": 3.225,
+    "n_scored_replies": 35,
+    "manual_composite_mean": 3.8246,
     "manual_composite_ci95": [
-      2.8331,
-      3.5667
+      3.5,
+      4.1404
     ],
-    "copilot_composite_mean": 4.0,
+    "copilot_composite_mean": 4.0625,
     "copilot_composite_ci95": [
-      3.8331,
-      4.1562
+      3.9792,
+      4.1458
     ],
-    "quality_delta_copilot_minus_manual": 0.775,
+    "quality_delta_copilot_minus_manual": 0.2379,
     "quality_non_inferior": true,
     "by_dimension": {
       "resolves_issue": {
-        "manual_mean": 2.475,
-        "copilot_mean": 2.8438,
-        "delta": 0.3687,
-        "quadratic_kappa": 0.2653
+        "manual_mean": 3.3421,
+        "copilot_mean": 3.375,
+        "delta": 0.0329,
+        "quadratic_kappa": 0.0874
       },
       "follows_policy": {
-        "manual_mean": 3.9,
-        "copilot_mean": 4.6562,
-        "delta": 0.7563,
-        "quadratic_kappa": 0.3849
+        "manual_mean": 4.2105,
+        "copilot_mean": 4.3438,
+        "delta": 0.1332,
+        "quadratic_kappa": 0.2439
       },
       "tone": {
-        "manual_mean": 3.3,
-        "copilot_mean": 4.5,
-        "delta": 1.2,
-        "quadratic_kappa": 0.645
+        "manual_mean": 3.9211,
+        "copilot_mean": 4.4688,
+        "delta": 0.5477,
+        "quadratic_kappa": 0.0613
       }
     },
     "grader_1": "G-6CGA",
-    "grader_2": "LLM_JUDGE_CLAUDE_HAIKU_4_5"
+    "grader_2": "G-5W96"
   },
   "twitter_inter_annotator": {
     "n_gold_tweets": 50,
@@ -218,6 +218,42 @@
         "copilot_mean": 4.25
       }
     }
+  },
+  "human_grader_2_only": {
+    "grader_id": "G-5W96",
+    "n_manual": 19,
+    "n_copilot": 16,
+    "manual_composite_mean": 4.3158,
+    "manual_composite_ci95": [
+      4.0,
+      4.614
+    ],
+    "copilot_composite_mean": 4.1667,
+    "copilot_composite_ci95": [
+      4.062,
+      4.2917
+    ],
+    "delta": -0.1491,
+    "by_dimension": {
+      "resolves_issue": {
+        "manual_mean": 4.1053,
+        "copilot_mean": 3.8125
+      },
+      "follows_policy": {
+        "manual_mean": 4.2632,
+        "copilot_mean": 4.0
+      },
+      "tone": {
+        "manual_mean": 4.5789,
+        "copilot_mean": 4.6875
+      }
+    }
+  },
+  "human1_vs_llm_judge_kappa": {
+    "resolves_issue": 0.2653,
+    "follows_policy": 0.3849,
+    "tone": 0.645,
+    "mean": 0.4317
   },
   "llm_judge_only": {
     "grader_id": "LLM_JUDGE_CLAUDE_HAIKU_4_5",

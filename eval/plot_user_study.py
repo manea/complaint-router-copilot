@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from sklearn.metrics import cohen_kappa_score
 
 from eval.run_eval import C_GRAY, C_ORANGE, C_TEAL, FIGURES_DIR
 from eval.score_user_study import RUBRIC_DIMS, bootstrap_ci, score_timing_rows
@@ -185,7 +186,7 @@ def _plot_fig6(
     )
     ax1.legend(loc="upper right", frameon=True, fontsize=7.4)
 
-    # Panel B: Blinded Rubric Quality (1-5): Human G-6CGA & Independent LLM Judge
+    # Panel B: Blinded Rubric Quality (1-5): 2 Humans Pooled & Blind LLM Judge
     dims = ["resolves_issue", "follows_policy", "tone", "composite"]
     dim_names = ["Resolves\nIssue", "Follows\nPolicy", "Tone", "Composite"]
     x2 = np.arange(len(dims))
@@ -196,18 +197,19 @@ def _plot_fig6(
         out.append(bd[f"{side}_composite_mean"])
         return out
 
-    hm_vals = _vals(human_bd, "manual")
-    hc_vals = _vals(human_bd, "copilot")
+    qual = summary["quality"]
+    hm_vals = _vals(qual, "manual")
+    hc_vals = _vals(qual, "copilot")
     jm_vals = _vals(judge_bd, "manual")
     jc_vals = _vals(judge_bd, "copilot")
 
     bars = [
         (
-            ax2.bar(x2 - 1.5 * w2, hm_vals, w2, label="Manual (Human G-6CGA)", color=C_GRAY),
+            ax2.bar(x2 - 1.5 * w2, hm_vals, w2, label="Manual (2 Humans)", color=C_GRAY),
             hm_vals,
         ),
         (
-            ax2.bar(x2 - 0.5 * w2, hc_vals, w2, label="Copilot (Human G-6CGA)", color=C_TEAL),
+            ax2.bar(x2 - 0.5 * w2, hc_vals, w2, label="Copilot (2 Humans)", color=C_TEAL),
             hc_vals,
         ),
         (
@@ -235,17 +237,17 @@ def _plot_fig6(
                 rotation=0,
             )
 
-    qual = summary["quality"]
-    k_mean = float(np.mean([v["quadratic_kappa"] for v in qual["by_dimension"].values()]))
     min_bar = min(hm_vals + hc_vals + jm_vals + jc_vals)
+    hum_delta = float(qual["quality_delta_copilot_minus_manual"])
     ax2.set_xticks(x2)
     ax2.set_xticklabels(dim_names, fontsize=8.0)
     ax2.set_ylim(max(0.0, min(2.0, min_bar - 0.35)), 5.85)
     ax2.set_ylabel("Blinded Rubric Score (1-5 scale)")
+    n_j = int(judge_bd["n_manual"] + judge_bd["n_copilot"])
     ax2.set_title(
-        f"B. Blinded Quality (n={qual['n_scored_replies']} | "
-        f"Human {human_bd['delta']:+.2f}, Judge {judge_bd['delta']:+.2f}, mean κ={k_mean:.2f})",
-        fontsize=8.2,
+        f"B. Blinded Quality (2 Humans n={qual['n_scored_replies']}: {hum_delta:+.2f} | "
+        f"Haiku 4.5 n={n_j}: {judge_bd['delta']:+.2f})",
+        fontsize=8.0,
     )
     ax2.legend(loc="upper center", frameon=True, fontsize=6.9, ncol=2)
 
@@ -255,6 +257,21 @@ def _plot_fig6(
     plt.close(fig)
 
 
+def _pairwise_quad_kappa(
+    rows1: list[dict[str, Any]], rows2: list[dict[str, Any]]
+) -> dict[str, float]:
+    m1 = {str(r["blind_id"]).strip(): r for r in rows1}
+    m2 = {str(r["blind_id"]).strip(): r for r in rows2}
+    shared = sorted(set(m1) & set(m2))
+    out: dict[str, float] = {}
+    for dim in RUBRIC_DIMS:
+        y1 = [int(round(float(m1[b][f"rubric_{dim}"]))) for b in shared]
+        y2 = [int(round(float(m2[b][f"rubric_{dim}"]))) for b in shared]
+        out[dim] = round(float(cohen_kappa_score(y1, y2, weights="quadratic")), 4)
+    out["mean"] = round(float(np.mean(list(out.values()))), 4)
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Enrich human_study_summary.json and plot Fig 6.")
     parser.add_argument("--human-dir", type=Path, default=Path("eval/results/human_study"))
@@ -262,6 +279,7 @@ def main() -> None:
         "--raw-backup", type=Path, default=Path("data/study_live_raw_backup_n9.sqlite3")
     )
     parser.add_argument("--human-grader", type=str, default="G-6CGA")
+    parser.add_argument("--human-grader2", type=str, default="G-5W96")
     parser.add_argument("--judge-grader", type=str, default="LLM_JUDGE_CLAUDE_HAIKU_4_5")
     parser.add_argument(
         "--out-fig", type=Path, default=FIGURES_DIR / "fig6_user_study.png"
@@ -275,12 +293,16 @@ def main() -> None:
         for r in _read_csv(args.human_dir / "unblinding_key.csv")
     }
     human_rows = _read_csv(args.human_dir / f"grader_{args.human_grader}.csv")
+    human2_rows = _read_csv(args.human_dir / f"grader_{args.human_grader2}.csv")
     judge_rows = _read_csv(args.human_dir / f"grader_{args.judge_grader}.csv")
 
     human_bd = _per_grader_breakdown(human_rows, key_map)
+    human2_bd = _per_grader_breakdown(human2_rows, key_map)
     judge_bd = _per_grader_breakdown(judge_rows, key_map)
 
     summary["human_grader_only"] = {"grader_id": args.human_grader, **human_bd}
+    summary["human_grader_2_only"] = {"grader_id": args.human_grader2, **human2_bd}
+    summary["human1_vs_llm_judge_kappa"] = _pairwise_quad_kappa(human_rows, judge_rows)
     judge_meta_path = args.human_dir / "llm_judge_metadata.json"
     judge_meta = (
         json.loads(judge_meta_path.read_text(encoding="utf-8"))
