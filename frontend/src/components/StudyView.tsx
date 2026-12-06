@@ -17,7 +17,9 @@ import type {
 import { buildBlindedStudyCsv, triggerCsvDownload } from "../utils/csv";
 import { formatDurationMs, formatPct, formatQueueLabel } from "../utils/format";
 import { sha256Hex } from "../utils/hash";
+import { generateShortId } from "../utils/id";
 import { DraftChecksPanel, type CheckBannerState } from "./DraftChecksPanel";
+import { StudyGuideCard } from "./StudyGuideCard";
 
 const STUDY_CHECK_DEBOUNCE_MS = 1500;
 const EVEN_TICKET_COUNTS = [2, 4, 6, 8, 10, 12, 16, 20];
@@ -29,7 +31,7 @@ interface StudyViewProps {
 
 export function StudyView({ clients, defaultClientId }: StudyViewProps) {
   // Setup form state
-  const [participantId, setParticipantId] = useState("P-01");
+  const [participantId, setParticipantId] = useState(() => generateShortId("P"));
   const [clientId, setClientId] = useState(defaultClientId || "acme_support");
   const [numTickets, setNumTickets] = useState(6);
 
@@ -313,19 +315,32 @@ export function StudyView({ clients, defaultClientId }: StudyViewProps) {
             style={{ display: "flex", flexDirection: "column", gap: "14px" }}
           >
             <div className="form-field">
-              <label htmlFor="study-participant-id">Participant ID</label>
-              <input
-                id="study-participant-id"
-                className="form-input"
-                type="text"
-                value={participantId}
-                onChange={(e) => setParticipantId(e.target.value)}
-                required
-                minLength={2}
-                maxLength={64}
-                placeholder="P-01"
-                data-testid="study-participant-input"
-              />
+              <label htmlFor="study-participant-id">Participant ID (Auto-generated)</label>
+              <div className="study-id-input-row">
+                <input
+                  id="study-participant-id"
+                  className="form-input"
+                  type="text"
+                  value={participantId}
+                  onChange={(e) => setParticipantId(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={64}
+                  placeholder="P-7K2M"
+                  data-testid="study-participant-input"
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setParticipantId(generateShortId("P"))}
+                  data-testid="study-new-id-btn"
+                >
+                  New ID
+                </button>
+              </div>
+              <span className="form-hint">
+                Unique anonymous ID assigned automatically — ready to start.
+              </span>
             </div>
 
             <div className="form-field">
@@ -372,6 +387,7 @@ export function StudyView({ clients, defaultClientId }: StudyViewProps) {
             </button>
           </form>
         </div>
+        <StudyGuideCard mode="study" autoMinimize={false} />
       </section>
     );
   }
@@ -458,6 +474,7 @@ export function StudyView({ clients, defaultClientId }: StudyViewProps) {
             </div>
           )}
         </div>
+        <StudyGuideCard mode="study" autoMinimize />
       </section>
     );
   }
@@ -647,6 +664,7 @@ export function StudyView({ clients, defaultClientId }: StudyViewProps) {
           </div>
         </form>
       )}
+      <StudyGuideCard mode="study" autoMinimize />
     </section>
   );
 }

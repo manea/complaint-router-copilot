@@ -11,6 +11,8 @@ import type {
   BlindTwitterItem,
   BlindTwitterQueueOption,
 } from "../types";
+import { generateShortId } from "../utils/id";
+import { StudyGuideCard } from "./StudyGuideCard";
 
 type GradeTab = "study" | "twitter";
 
@@ -44,7 +46,7 @@ export function GradeView() {
 
   // Tab 1: Blind study grader state
   const [graderId, setGraderId] = useState<string>(
-    () => localStorage.getItem(STUDY_GRADER_KEY) || "G2",
+    () => localStorage.getItem(STUDY_GRADER_KEY) || generateShortId("G"),
   );
   const [studyItems, setStudyItems] = useState<BlindStudyGradeItem[]>([]);
   const [policySummary, setPolicySummary] = useState("");
@@ -62,7 +64,7 @@ export function GradeView() {
 
   // Tab 2: Blind Twitter-50 annotator state
   const [annotatorId, setAnnotatorId] = useState<string>(
-    () => localStorage.getItem(TWITTER_ANNOTATOR_KEY) || "A2",
+    () => localStorage.getItem(TWITTER_ANNOTATOR_KEY) || generateShortId("A"),
   );
   const [twitterQueues, setTwitterQueues] = useState<BlindTwitterQueueOption[]>([]);
   const [twitterItems, setTwitterItems] = useState<BlindTwitterItem[]>([]);
@@ -319,6 +321,19 @@ export function GradeView() {
               >
                 {studyLoading ? "Loading..." : "Load"}
               </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  const fresh = generateShortId("G");
+                  setGraderId(fresh);
+                  void loadStudyQueue(fresh);
+                }}
+                disabled={studyLoading}
+                data-testid="grade-new-grader-id-btn"
+              >
+                New ID
+              </button>
             </div>
 
             <div className="grade-progress-group">
@@ -482,6 +497,19 @@ export function GradeView() {
               >
                 {twitterLoading ? "Loading..." : "Load"}
               </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  const fresh = generateShortId("A");
+                  setAnnotatorId(fresh);
+                  void loadTwitterQueue(fresh);
+                }}
+                disabled={twitterLoading}
+                data-testid="grade-new-annotator-id-btn"
+              >
+                New ID
+              </button>
             </div>
 
             <div className="grade-progress-group">
@@ -585,6 +613,7 @@ export function GradeView() {
           )}
         </section>
       )}
+      <StudyGuideCard mode="grade" activeGradeTab={activeTab} />
     </div>
   );
 }
