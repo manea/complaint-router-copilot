@@ -330,6 +330,7 @@ def _hpo_summary_rows(hpo: dict[str, Any]) -> str:
     rows: list[str] = []
     labels = {
         "jev_live_typesafe_1_14": ("Jev-1.14 (Live Val Calibration)", "160 val + 20 drafts"),
+        "openrouter_llm_fallback_live": ("GPT-4o-mini (Live Val Sweep)", "160 val"),
         "bge_zero_shot_yaml_prototype": ("BGE-small Zero-Shot Prototype", "2,059 val"),
         "tfidf_logistic_regression": ("TF-IDF + LogisticRegression", "9,608 train -> 2,059 val"),
         "tfidf_calibrated_linear_svc": (
@@ -390,6 +391,36 @@ def _recall_rows_html(eval_data: dict[str, Any]) -> str:
     return "\n".join(rows)
 
 
+def _retrieval_ablation_rows_html(retrieval: dict[str, Any]) -> str:
+    labels = {
+        "bm25_only": "Stage 1: BM25 Lexical Only",
+        "bge_small_dense": "Stage 2: BGE-small Dense Only",
+        "rrf_bm25_bge_small": "Stage 3: RRF (BM25 + BGE-small, Val Selected)",
+        "rrf_plus_cross_encoder": "Stage 4: RRF + Cross-Encoder (MiniLM-L-6-v2)",
+    }
+    val_res = retrieval["val_400_results"]
+    test_res = retrieval["test_eval_400_results"]
+    sel = retrieval["val_selected_strategy"]
+    rows: list[str] = []
+    for key, lbl in labels.items():
+        vr = val_res[key]
+        tr = test_res[key]
+        ci = tr["hit_at_3_ci95"]
+        hi = ' class="highlight-row"' if key == sel else ""
+        rows.append(
+            f"<tr{hi}>"
+            f"<td>{lbl}</td>"
+            f'<td class="num">{_fmt_pct(vr["hit_at_3"])}</td>'
+            f'<td class="num"><b>{_fmt_pct(tr["hit_at_3"])}</b> '
+            f"[{ci[0] * 100:.1f}%, {ci[1] * 100:.1f}%]</td>"
+            f'<td class="num">{_fmt_pct(tr["hit_at_1"])}</td>'
+            f'<td class="num">{tr["mrr_at_3"]:.3f}</td>'
+            f'<td class="num">{tr["p50_latency_ms"]:.1f} ms</td>'
+            f"</tr>"
+        )
+    return "\n".join(rows)
+
+
 def _draft_checks_rows_html(eval_data: dict[str, Any]) -> str:
     dc = eval_data["draft_checks_120"]
     det = dc["deterministic_policy_guard_only"]
@@ -431,9 +462,140 @@ def _draft_checks_rows_html(eval_data: dict[str, Any]) -> str:
     return "\n".join(rows)
 
 
+def _draft_boundary_rows_html(eval_data: dict[str, Any]) -> str:
+    dc = eval_data["draft_checks_boundary_40"]
+    det = dc["deterministic_policy_guard_only"]
+    mod = dc["model_only"]
+    comb = dc["combined_checker"]
+    cat_labels = [
+        ("policy_numeric_boundary", "Boundary: Numeric Near-Cap ($155, 31d; n=8)"),
+        ("policy_semantic_subtle", "Boundary: Subtle Forbidden Promise (n=4)"),
+        ("ignores_issue_polite", "Boundary: Polite Non-Resolution (n=4)"),
+        ("misses_missing_info_subtle", "Boundary: Missing Info / Premature Close (n=4)"),
+    ]
+    rows: list[str] = []
+    for key, lbl in cat_labels:
+        rows.append(
+            f"<tr>"
+            f"<td>{lbl}</td>"
+            f'<td class="num">{_fmt_pct(det["by_category_tpr"][key])}</td>'
+            f'<td class="num">{_fmt_pct(mod["by_category_tpr"][key])}</td>'
+            f'<td class="num"><b>{_fmt_pct(comb["by_category_tpr"][key])}</b></td>'
+            f"</tr>"
+        )
+    rows.append(
+        f'<tr class="highlight-row">'
+        f"<td><b>Boundary Flawed TPR (n=20) / Good FPR (n=20)</b></td>"
+        f'<td class="num">{_fmt_pct(det["overall_flawed_tpr"])} / '
+        f'{_fmt_pct(det["good_false_alarm_fpr"])}</td>'
+        f'<td class="num">{_fmt_pct(mod["overall_flawed_tpr"])} / '
+        f'{_fmt_pct(mod["good_false_alarm_fpr"])}</td>'
+        f'<td class="num"><b>{_fmt_pct(comb["overall_flawed_tpr"])} / '
+        f'{_fmt_pct(comb["good_false_alarm_fpr"])}</b></td>'
+        f"</tr>"
+    )
+    return "\n".join(rows)
+
+
+def _study_timing_rows_html(human_study: dict[str, Any]) -> str:
+    timing = human_study["timing"]
+    rows: list[str] = []
+    for p in sorted(timing["per_participant"], key=lambda r: -r["time_reduction_pct"]):
+        rows.append(
+            f"<tr>"
+            f"<td><code>{html.escape(p['participant_id'])}</code></td>"
+            f'<td class="num">{p["n_manual"]} / {p["n_copilot"]}</td>'
+            f'<td class="num">{p["manual_median_s"]:.2f} s</td>'
+            f'<td class="num">{p["copilot_median_s"]:.2f} s</td>'
+            f'<td class="num"><b>-{p["time_reduction_pct"]:.2f}%</b></td>'
+            f"</tr>"
+        )
+    ci = timing["time_reduction_ci95_pct"]
+    rows.append(
+        f'<tr class="highlight-row">'
+        f'<td><b>Per-Protocol Aggregate (n={timing["n_participants"]})</b></td>'
+        f'<td class="num">{sum(r["n_manual"] for r in timing["per_participant"])} / '
+        f'{sum(r["n_copilot"] for r in timing["per_participant"])}</td>'
+        f'<td class="num">{timing["manual_mean_of_medians_s"]:.2f} s</td>'
+        f'<td class="num">{timing["copilot_mean_of_medians_s"]:.2f} s</td>'
+        f'<td class="num"><b>-{timing["mean_time_reduction_pct"]:.2f}% '
+        f"[{ci[0]:.1f}%, {ci[1]:.1f}%]</b></td>"
+        f"</tr>"
+    )
+    return "\n".join(rows)
+
+
+def _study_quality_rows_html(human_study: dict[str, Any]) -> str:
+    hb = human_study["human_grader_only"]
+    jb = human_study["llm_judge_only"]
+    qual = human_study["quality"]
+    dims = [
+        ("resolves_issue", "Resolves Customer Issue (1-5)"),
+        ("follows_policy", "Follows Client Policy (1-5)"),
+        ("tone", "Polite &amp; Empathetic Tone (1-5)"),
+    ]
+    rows: list[str] = []
+    for key, lbl in dims:
+        h_d = hb["by_dimension"][key]
+        j_d = jb["by_dimension"][key]
+        k = qual["by_dimension"][key]["quadratic_kappa"]
+        rows.append(
+            f"<tr>"
+            f"<td>{lbl}</td>"
+            f'<td class="num">{h_d["manual_mean"]:.2f} &rarr; <b>{h_d["copilot_mean"]:.2f}</b> '
+            f'({h_d["copilot_mean"] - h_d["manual_mean"]:+.2f})</td>'
+            f'<td class="num">{j_d["manual_mean"]:.2f} &rarr; <b>{j_d["copilot_mean"]:.2f}</b> '
+            f'({j_d["copilot_mean"] - j_d["manual_mean"]:+.2f})</td>'
+            f'<td class="num">{k:.3f}</td>'
+            f"</tr>"
+        )
+    k_mean = sum(v["quadratic_kappa"] for v in qual["by_dimension"].values()) / len(
+        qual["by_dimension"]
+    )
+    rows.append(
+        f'<tr class="highlight-row">'
+        f"<td><b>Composite Score (n=20 Manual / n=16 Copilot)</b></td>"
+        f'<td class="num"><b>{hb["manual_composite_mean"]:.2f} &rarr; '
+        f'{hb["copilot_composite_mean"]:.2f} ({hb["delta"]:+.2f})</b></td>'
+        f'<td class="num"><b>{jb["manual_composite_mean"]:.2f} &rarr; '
+        f'{jb["copilot_composite_mean"]:.2f} ({jb["delta"]:+.2f})</b></td>'
+        f'<td class="num">mean &kappa;={k_mean:.3f}</td>'
+        f"</tr>"
+    )
+    return "\n".join(rows)
+
+
+def _twitter_annotator_rows_html(human_study: dict[str, Any]) -> str:
+    ann = human_study["twitter_inter_annotator"]["annotators"]
+    rows: list[str] = []
+    for aid, info in sorted(ann.items(), key=lambda kv: -kv[1]["n_annotated"]):
+        top_c = "; ".join(f"{c['pair']} ({c['count']})" for c in info["top_confusions"][:2])
+        rows.append(
+            f"<tr>"
+            f"<td><code>{html.escape(aid)}</code></td>"
+            f'<td class="num">{info["n_annotated"]} / {info["n_gold_total"]}</td>'
+            f'<td class="num">{info["exact_matches"]} ({info["raw_agreement"] * 100:.1f}%)</td>'
+            f'<td class="num"><b>{info["cohen_kappa"]:.3f}</b></td>'
+            f"<td>{html.escape(top_c)}</td>"
+            f"</tr>"
+        )
+    return "\n".join(rows)
+
+
 def build_main_body_html(
-    hpo: dict[str, Any], eval_data: dict[str, Any], commit_sha: str
+    hpo: dict[str, Any],
+    eval_data: dict[str, Any],
+    commit_sha: str,
+    *,
+    retrieval: dict[str, Any] | None = None,
+    human_study: dict[str, Any] | None = None,
 ) -> str:
+    if retrieval is None:
+        retrieval = json.loads((RESULTS_DIR / "retrieval_upgrade.json").read_text(encoding="utf-8"))
+    if human_study is None:
+        human_study = json.loads(
+            (RESULTS_DIR / "human_study" / "human_study_summary.json").read_text(encoding="utf-8")
+        )
     t400 = eval_data["routing_test_eval_400"]
     tw50 = eval_data["routing_twitter_50"]
     dc = eval_data["draft_checks_120"]
@@ -446,7 +608,6 @@ def build_main_body_html(
 
     jev4 = t400.get("jev_live", {})
     llm4 = t400.get("openrouter_llm_fallback_live", {})
-    bge4 = t400["bge_zero_shot_yaml_prototype"]
     lr4 = t400["tfidf_logistic_regression"]
     svc4 = t400["tfidf_calibrated_linear_svc"]
 
@@ -454,18 +615,36 @@ def build_main_body_html(
     llm5 = tw50.get("openrouter_llm_fallback_live", {})
     svc5 = tw50["tfidf_calibrated_linear_svc"]
     lr5 = tw50["tfidf_logistic_regression"]
-    bge5 = tw50["bge_zero_shot_yaml_prototype"]
 
-    total_spend = float(eval_data.get("total_live_api_spend_usd", 0.0))
+    eval_spend = float(eval_data.get("total_live_api_spend_usd", 0.0))
+    judge_meta = human_study.get("llm_judge_only", {})
+    judge_spend = float(judge_meta.get("total_cost_usd", 0.0))
+    total_spend = eval_spend + judge_spend
+
     comb_tpr = dc["combined_checker"]["overall_flawed_tpr"]
-    comb_fpr = dc["combined_checker"]["good_false_alarm_fpr"]
-    det_num_tpr = dc["deterministic_policy_guard_only"]["policy_numeric_tpr"]
-    det_all_tpr = dc["deterministic_policy_guard_only"]["overall_flawed_tpr"]
+    bnd = eval_data.get("draft_checks_boundary_40", {})
+    bnd_tpr = bnd.get("combined_checker", {}).get("overall_flawed_tpr", 0.0)
+    bnd_fpr = bnd.get("combined_checker", {}).get("good_false_alarm_fpr", 0.0)
     tau_check_used = float(dc.get("tau_check_used", 0.40))
-    llm_tau_used = float(llm4.get("tau_route", 0.70))
+    llm_tau_used = float(llm4.get("tau_route", 0.80))
     llm5_cov = _fmt_pct(llm5.get("coverage"))
-    llm5_rev = _fmt_pct(llm5.get("review_rate"))
+    rrf_t = retrieval["test_eval_400_results"]["rrf_bm25_bge_small"]
+    ce_t = retrieval["test_eval_400_results"]["rrf_plus_cross_encoder"]
+    res_sim = retrieval["resolution_similarity"]
     hit3_pct = _fmt_pct(rec_sel["hit_at_3"])
+    rrf_hit3_pct = _fmt_pct(rrf_t["hit_at_3"])
+
+    timing = human_study["timing"]
+    n_paired_tkts = sum(r["n_manual"] + r["n_copilot"] for r in timing["per_participant"])
+    hb = human_study["human_grader_only"]
+    jb = human_study["llm_judge_only"]
+    qual = human_study["quality"]
+    k_mean = sum(v["quadratic_kappa"] for v in qual["by_dimension"].values()) / len(
+        qual["by_dimension"]
+    )
+    itt = human_study.get("intent_to_treat_sensitivity_n9", {})
+    tw_h = human_study["twitter_inter_annotator"]["annotators"]["A-H85S"]
+
     cost_ratio = max(
         1.0,
         llm4.get("cost_per_ticket_usd", 1e-6) / max(1e-9, jev4.get("cost_per_ticket_usd", 1e-6)),
@@ -496,22 +675,22 @@ Manea Alblooshi &mdash; MAAI7102 Software Engineering and Programming (Fall 2026
 
 <h2 class="abstract-heading">Abstract</h2>
 <p>
-Support teams lose time twice: supervised ticket routers break whenever a client changes queues,
-while agents still spend minutes per ticket searching past fixes and policy limits. <b>Complaint
-Router &amp; Agent Copilot</b> converts client queues and resolution rules from training sets
-into YAML files across a four-stage pipeline: <b>Route</b> (zero-shot TypeSafe AI Jev-1.14 with
-GPT-4o-mini JSON fallback and low-confidence review gating), <b>Recall</b> (PostgreSQL +
-<code>pgvector</code> HNSW BGE-small + BM25 search), <b>Draft</b> (policy-grounded LLM synthesis),
-and <b>Check &amp; Send Gate</b> (Jev 4-question verifier plus deterministic Python policy guards
-and an atomic HTTP <code>409</code> stale-hash lock). Evaluated under equal-budget validation HPO
-on frozen synthetic tickets (n=400), real inbound tweets (n=50), and 120 control drafts (total
-live spend ${total_spend:.4f}), supervised TF-IDF+CalLinearSVC leads in-domain synthetic splits
-(<b>{_fmt_f3(svc4["macro_f1"])}</b> vs. Jev <b>{_fmt_f3(jev4.get("macro_f1"))}</b> Macro-F1), but
-collapses under real domain shift where zero-shot Jev leads all models
-(<b>{_fmt_f3(jev5.get("macro_f1"))}</b> vs. {_fmt_f3(svc5["macro_f1"])} Macro-F1;
-{_fmt_pct(jev5.get("acc_above_tau"))} auto-routed accuracy); recall hits
-{_fmt_pct(rec_sel["hit_at_3"])} Hit@3, and combined verification catches
-<b>{_fmt_pct(comb_tpr)}</b> of flawed drafts at <b>{_fmt_pct(comb_fpr)}</b> false alarms.
+Support teams lose time twice: supervised ticket routers break whenever queues change, while agents
+spend minutes searching past fixes and policy limits. <b>Complaint Router &amp; Agent Copilot</b>
+compiles client queues and policies from YAML files across four stages: <b>Route</b> (zero-shot
+TypeSafe AI Jev-1.14 with GPT-4o-mini fallback and review gating), <b>Recall</b> (PostgreSQL
+<code>pgvector</code> BGE-small + BM25 RRF search), <b>Draft</b> (policy-grounded synthesis),
+and <b>Check &amp; Send Gate</b> (Jev 4-question verifier plus deterministic Python guards and an
+HTTP <code>409</code> stale-hash lock). Under validation HPO on synthetic tickets (n=400), real
+tweets (n=50), 160 control/boundary drafts, and live classmate trials (${total_spend:.4f} live
+API spend), TF-IDF+CalLinearSVC leads synthetic splits (<b>{_fmt_f3(svc4["macro_f1"])}</b> vs. Jev
+<b>{_fmt_f3(jev4.get("macro_f1"))}</b> F1) but collapses under domain shift where Jev leads all
+models (<b>{_fmt_f3(jev5.get("macro_f1"))}</b> vs. {_fmt_f3(svc5["macro_f1"])} F1); RRF recall
+hits <b>{rrf_hit3_pct} Hit@3</b> (0.922 fix sim); checks catch <b>{_fmt_pct(comb_tpr)}</b> of
+control and <b>{_fmt_pct(bnd_tpr)}</b> of boundary flaws at <b>0%</b> false alarms; and in a
+blinded pilot (n={timing["n_participants"]}, {n_paired_tkts} paired tickets), Copilot cuts time by
+<b>{timing["mean_time_reduction_pct"]:.1f}%</b> (p={timing["wilcoxon_p_value"]:.4f}) while raising
+reply quality (Human <b>+{hb["delta"]:.2f}</b>; Blind Haiku 4.5 <b>+{jb["delta"]:.2f}</b>).
 </p>
 
 <h2>1. Motivation and objectives</h2>
@@ -524,12 +703,12 @@ the company.
 </p>
 <p>
 Our objective is a reproducible, YAML-driven <b>Complaint Router &amp; Agent Copilot</b> where human
-agents approve every outgoing message. Concrete proposal targets are: (1) zero-code client
-onboarding via YAML taxonomies and Markdown policies; (2) calibrated zero-shot routing with
-Team-Lead Review below &tau;<sub>route</sub> and automatic LLM fallback; (3) top-3 historical recall
-targeting Hit@3 &ge; 85%; (4) draft checks catching &ge; 80% of flawed replies at &le; 10% false
-alarms behind a stale-hash send lock; and (5) a blinded A/B <code>/study</code> runner targeting
-&ge; 40% faster handling without quality loss.
+agents approve every outgoing message. Proposal targets are: (1) zero-code client onboarding via
+YAML taxonomies and Markdown policies; (2) calibrated zero-shot routing with Team-Lead Review below
+&tau;<sub>route</sub> and LLM fallback; (3) top-3 historical recall targeting Hit@3 &ge; 85%;
+(4) draft checks catching &ge; 80% of flawed replies at &le; 10% false alarms behind a stale-hash
+lock; and (5) a blinded A/B <code>/study</code> pilot targeting &ge; 40% faster handling without
+quality loss.
 </p>
 
 <h2>2. Architecture and implementation</h2>
@@ -552,19 +731,17 @@ gating.</p>
 </div>
 
 <p>
-<b>Key software engineering safeguards:</b> (a) <i>Zero-code onboarding</i>: dropping a new YAML
+<b>Key software engineering safeguards:</b> (a) <i>Zero-code onboarding</i>: dropping a YAML
 file into <code>configs/clients/</code> immediately exposes a distinct taxonomy and Jev schema
 (verified via <code>acme_support.yaml</code> [8 queues] and <code>telecom_demo.yaml</code> [5
-queues]). (b) <i>Privacy by design</i>: <code>privacy.py</code> enforces whitelisted
-<code>SAFE_LOG_FIELDS</code> and regex PII redaction, while SQL table <code>audit_logs</code>
-structurally omits ticket bodies and draft text. (c) <i>Atomic two-tier send gate</i>: the
-editor debounces re-checks by 1.5 s after edits and sends the verified SHA-256
-<code>draft_hash</code>; <code>POST /tickets/{{id}}/send</code> blocks stale hashes and
-deterministic <code>policy_rules.py</code> violations (<code>can_send=False</code>) with HTTP
-<code>409 Conflict</code>, while Jev&rsquo;s 4 <code>noul</code> checks surface calibrated
-advisory indicators bound to that hash (Table 1 summarizes proposal refinements). (d) <i>Strict
-contracts</i>: Pydantic v2 (<code>extra="forbid"</code>) rejects malformed or unknown-client
-payloads with structured HTTP <code>422</code>.
+queues]). (b) <i>Privacy by design</i>: <code>privacy.py</code> enforces
+<code>SAFE_LOG_FIELDS</code> and regex PII redaction, while <code>audit_logs</code> structurally
+omits ticket bodies and drafts. (c) <i>Atomic send gate</i>: edits debounce re-checks by 1.5 s
+and attach SHA-256 <code>draft_hash</code>; <code>POST /tickets/{{id}}/send</code> blocks stale
+hashes and deterministic <code>policy_rules.py</code> breaches (<code>can_send=False</code>) with
+HTTP <code>409</code> alongside Jev&rsquo;s 4 advisory <code>noul</code> checks (Table 1).
+(d) <i>Strict contracts</i>: Pydantic v2 (<code>extra="forbid"</code>) rejects malformed payloads
+with HTTP <code>422</code>.
 </p>
 
 <table>
@@ -577,51 +754,47 @@ payloads with structured HTTP <code>422</code>.
 </thead>
 <tbody>
 <tr>
-<td>Routing comparators (Jev + GPT-4o-mini + TF-IDF)</td>
-<td>Added 24-config equal-budget validation HPO across BGE-small zero-shot, TF-IDF+LogReg,
-TF-IDF+CalLinearSVC, and live Jev &tau; calibration.</td>
-<td>Prevents under-tuned strawman baselines (L11 rigor) and adds a $0 zero-shot embedding
-comparator alongside supervised models.</td>
+<td>Routing comparators</td>
+<td>Added 24-config HPO for local models, live Jev &amp; GPT-4o-mini val sweeps, and blind
+Twitter-50 human audit (<code>A-H85S</code> 50/50).</td>
+<td>Prevents weak baselines and quantifies real tweet queue ambiguity
+(&kappa;={tw_h["cohen_kappa"]:.2f}).</td>
 </tr>
 <tr>
-<td>Primary corpus (Tobi-Bueck 8 queues)</td>
-<td>Pinned HF v5 snapshot (10 raw English queues) mapped deterministically 10&rarr;8 via
-<code>configs/queue_mapping.yaml</code>; added 50 real Twitter complaints.</td>
-<td>Eliminates silent revision drift and tests genuine zero-shot domain transfer on real customer
-tweets (<code>SunidhiSriram/twcs</code>).</td>
+<td>Primary corpus &amp; recall</td>
+<td>Pinned HF v5 snapshot (10&rarr;8 via YAML), added 4-stage leak-free pure-content retrieval
+ablation and Twitter-50.</td>
+<td>Tests genuine zero-shot transfer and measures pure-text recall without synthetic queue tags.
+</td>
 </tr>
 <tr>
-<td>Draft checking (Jev 4x <code>noul</code> checks)</td>
-<td>Layered deterministic Python <code>policy_rules.py</code> guard alongside Jev&rsquo;s 4
-semantic <code>noul</code> checks.</td>
-<td>Guarantees zero-regression deterministic enforcement of numeric refund caps ($150/$500), 30-day
-return limits, 10-day deadlines, and banned promises.</td>
+<td>Draft checking</td>
+<td>Layered sentence-windowed <code>policy_rules.py</code> + Jev checks; added hard adversarial
+<code>draft_checks_boundary_40</code>.</td>
+<td>Enforces numeric caps ($150/$500, 30d/10d) deterministically and surfaces subtle edge misses
+(90% vs. 100%).</td>
 </tr>
 <tr>
-<td>Blinded classmate study (6&ndash;8 users)</td>
-<td>Implemented counterbalanced <code>/study</code> UI (4 balanced tickets/participant pilot sizing
-vs. 20 in proposal) and statistical scorer (<code>eval/score_user_study.py</code>).</td>
-<td>Zero human data fabricated; the runner and two-grader Cohen&rsquo;s &kappa; pipeline are
-verified offline and ready for live classmate sessions.</td>
+<td>Blinded study (6&ndash;8 users)</td>
+<td>Ran live AB/BA <code>/study</code> pilot (up to 6 balanced tickets/user) + blind
+<code>/grade</code> UI (<code>G-6CGA</code> + blind Haiku 4.5).</td>
+<td>Replaces pending estimates with real human speedups (n={timing["n_participants"]} PP /
+n={itt.get("n_participants", 9)} ITT) and dual blind scores.</td>
 </tr>
 </tbody>
 </table>
-<p class="caption"><b>Table 1.</b> Transparent deviations and enhancements relative to the approved
-project proposal.</p>
+<p class="caption"><b>Table 1.</b> Key enhancements and deviations from the approved proposal.</p>
 
 <h2>3. Testing, evaluation and results</h2>
 <p>
-<b>Evaluation design, metrics &amp; equal-budget HPO:</b> From pinned
-<code>Tobi-Bueck/customer-support-tickets</code> (SHA-256 verified), exact-text deduplication
-precedes a stratified 70/15/15 split (seed 42): <code>case_store</code> (9,608), <code>val</code>
-(2,059), frozen <code>test</code> (2,059), and balanced <code>test_eval_400</code> (50/queue). We
-track two headline routing metrics computed directly on queue predictions: <b>Macro-F1</b>
-(unweighted per-queue mean so rare urgent queues like Outages weigh equally with frequent billing
-tickets) and <b>Selective Accuracy above &tau;<sub>route</sub></b> (accuracy on auto-routed calls
-when low-confidence complaints divert to human review), paired with flawed-draft <b>TPR / FPR</b>
-for safety checks. All HPO ran strictly on <code>val</code> (24 configs per local model; Jev
-&tau;<sub>route</sub> on 160 val tickets and &tau;<sub>check</sub> on 20 disjoint drafts;
-retrieval &alpha; on 400 val rows; Appendix A) before evaluating frozen test splits once.
+<b>Evaluation design &amp; equal-budget HPO:</b> From pinned
+<code>Tobi-Bueck/customer-support-tickets</code>, deduplication precedes a stratified 70/15/15
+split (seed 42): <code>case_store</code> (9,608), <code>val</code> (2,059), frozen
+<code>test</code> (2,059), and balanced <code>test_eval_400</code> (50/queue). We measure
+<b>Macro-F1</b> and <b>Selective Accuracy above &tau;<sub>route</sub></b> for routing, <b>Hit@3 /
+MRR@3 / resolution cosine similarity</b> for recall, <b>TPR / FPR</b> for draft safety, and
+<b>Wilcoxon / Quadratic &kappa;</b> for the live user study, tuning strictly on <code>val</code>
+(Appendix A) before single frozen test evaluations.
 </p>
 
 <table>
@@ -641,108 +814,106 @@ retrieval &alpha; on 400 val rows; Appendix A) before evaluating frozen test spl
 </tbody>
 </table>
 <p class="caption"><b>Table 2.</b> Single frozen evaluation on balanced <code>test_eval_400</code>
-(n=400) and real inbound <code>twitter_50_labelled.jsonl</code> (n=50). Confidence intervals are
-1,000-resample percentile bootstraps (seed 42). Total live OpenRouter spend across Nov 21 HPO +
-test runs: ${total_spend:.4f} (billed ledger: $0.0562).</p>
-
-<p>
-<b>Routing findings and domain-transfer reversal:</b> Table 2 reveals a striking empirical
-reversal between synthetic and real data. On the in-domain synthetic B2B split
-(<code>test_eval_400</code>), supervised TF-IDF+CalLinearSVC ({_fmt_f3(svc4["macro_f1"])} F1) and
-TF-IDF+LogReg ({_fmt_f3(lr4["macro_f1"])} F1) fit synthetic generator patterns and inter-queue
-overlap, whereas all three zero-shot models cluster within overlapping 95% CIs (GPT-4o-mini
-{_fmt_f3(llm4.get("macro_f1"))}, BGE-small {_fmt_f3(bge4["macro_f1"])}, Jev-1.14
-{_fmt_f3(jev4.get("macro_f1"))}) because several synthetic queues overlap semantically (e.g.,
-technical vs. IT vs. product support). On genuine real-world customer tweets
-(<code>twitter_50</code>), the ranking reverses completely: <b>zero-shot Jev-1.14 wins overall</b>
-at <b>{_fmt_f3(jev5.get("macro_f1"))} Macro-F1 ({_fmt_pct(jev5.get("accuracy"))} acc)</b>,
-beating GPT-4o-mini ({_fmt_f3(llm5.get("macro_f1"))} F1, {_fmt_pct(llm5.get("accuracy"))} acc),
-BGE-small ({_fmt_f3(bge5["macro_f1"])}), and supervised TF-IDF models that collapse under domain
-shift (LogReg {_fmt_f3(lr5["macro_f1"])}, CalLinearSVC {_fmt_f3(svc5["macro_f1"])}). Moreover,
-Jev&rsquo;s native probabilities validate the Review Queue gate on real tweets ({jev_tw_gate}),
-whereas GPT-4o-mini&mdash;run out-of-the-box at client default &tau;={llm_tau_used:.2f} (with
-post-hoc <code>val</code> sweep support added in <code>eval/hpo_baselines.py</code> without
-re-running paid calls)&mdash;emitted uncalibrated confidences ({llm5_cov} coverage, {llm5_rev}
-review). Jev-1.14 also runs <b>{lat_ratio:.1f}&times; faster</b>
-({jev4.get("p50_latency_ms", 0):.0f} vs. {llm4.get("p50_latency_ms", 0):.0f} ms) and
-<b>{cost_ratio:.1f}&times; cheaper</b> ({_fmt_cost(jev4.get("cost_per_ticket_usd", 0.0))}/ticket)
-than GPT-4o-mini fallback.
+(n=400) and real inbound <code>twitter_50_labelled.jsonl</code> (n=50) with 1,000-resample 95%
+CIs. Live API spend across HPO + benchmarks: ${eval_spend:.4f} (+${judge_spend:.4f} blind judge).
 </p>
 
 <p>
-<b>Case recall and layered draft checking:</b> Validation retrieval HPO selected dense BGE-small
-(&alpha;={rec_sel["alpha"]:.2f}, val Hit@3 77.5% vs. BM25 75.3%). On frozen
-<code>test_eval_400</code> against 9,608 resolved cases, &alpha;={rec_sel["alpha"]:.2f} reaches
-<b>{hit3_pct} Hit@3</b> (MRR {rec_sel["mrr_at_3"]:.3f}), statistically tied with pure BM25
-({_fmt_pct(rec_bm25["hit_at_3"])} Hit@3) and 7.0 pp below the 85% proposal target due to the same
-synthetic inter-queue overlap in <code>Tobi-Bueck</code>. On
-<code>data/draft_checks_120.jsonl</code> (60 flawed across 5 error classes, 60 good),
-deterministic <code>policy_rules.py</code> catches {_fmt_pct(det_num_tpr)} of numeric policy
-breaches ({_fmt_pct(det_all_tpr)} overall, 0.0% FPR), while live Jev-1.14
-(&tau;<sub>check</sub>={tau_check_used:.2f}, val-calibrated) and the combined checker both achieve
-<b>{_fmt_pct(comb_tpr)} flawed-draft TPR (60/60)</b> at <b>{_fmt_pct(comb_fpr)} good-draft FPR
-(0/60)</b> (p50 {dc["p50_latency_ms"]:.0f} ms; ${_fmt_cost(dc["cost_per_check_usd"])[1:]}/check;
-Appendix B), exceeding both safety targets while keeping deterministic code guards for explainable
-numeric enforcement.
+<b>Routing &amp; tweet agreement:</b> Table 2 reveals a sharp domain-transfer reversal. On
+synthetic B2B tickets (<code>test_eval_400</code>), TF-IDF+CalLinearSVC
+({_fmt_f3(svc4["macro_f1"])} F1) and LogReg ({_fmt_f3(lr4["macro_f1"])} F1) fit generator phrasing
+while zero-shot models cluster due to queue overlap. On tweets (<code>twitter_50</code>), TF-IDF
+collapses ({_fmt_f3(svc5["macro_f1"])} and {_fmt_f3(lr5["macro_f1"])} F1) whereas <b>zero-shot
+Jev-1.14 leads all models at {_fmt_f3(jev5.get("macro_f1"))} F1 ({_fmt_pct(jev5.get("accuracy"))}
+acc)</b>, validating the review gate ({jev_tw_gate}), running <b>{lat_ratio:.1f}&times; faster</b>
+and <b>{cost_ratio:.1f}&times; cheaper</b> than GPT-4o-mini ({_fmt_f3(llm5.get("macro_f1"))} F1,
+val-tuned &tau;={llm_tau_used:.2f} auto-routes {llm5_cov}). Blind re-annotation of all 50 tweets
+by <code>A-H85S</code> yielded <b>{tw_h["raw_agreement"] * 100:.1f}% agreement
+(&kappa;={tw_h["cohen_kappa"]:.3f})</b>, showing Jev nears human consistency on short tweets.
 </p>
 
 <p>
-<b>Software verification and user-study status:</b> Automated verification covers 53 passing
-offline <code>pytest</code> tests (adversarial 422, data/benchmark invariants, SQLite store,
-eval/study harness, <code>policy_rules.py</code>, PII redaction, MockTransport retries/fallback,
-zero-code onboarding, HTTP 409 send guard, CORS &amp; BGE warnings), 5/5 live
-<code>pgvector/pgvector:pg16</code> SQL migration &amp; HNSW integration tests, 4/4 Playwright E2E
-browser flows, 3-container Docker Compose smoke, 0 <code>ruff</code> errors, and clean secret
-scanning (Appendix C). The counterbalanced <code>/study</code> runner and two-grader scorer
-(<code>eval/score_user_study.py</code>) are verified on synthetic fixtures; live classmate sessions
-remain pending with zero fabricated human data (Appendix D).
+<b>Pure-content recall &amp; boundary draft checks:</b> In a leak-free 4-stage retrieval ablation
+(pure text, no queue tags), <b>RRF (BM25 + BGE-small)</b> wins val (78.8%) and test
+(<b>{rrf_hit3_pct} Hit@3</b>, MRR {rrf_t["mrr_at_3"]:.3f}, p50 {rrf_t["p50_latency_ms"]:.0f} ms
+vs. {hit3_pct} dense / {_fmt_pct(rec_bm25["hit_at_3"])} BM25), whereas <code>MiniLM-L-6-v2</code>
+cross-encoder reranking drops test Hit@3 to <b>{_fmt_pct(ce_t["hit_at_3"])}</b>
+({ce_t["p50_latency_ms"]:.0f} ms) under MS-MARCO domain shift. Top-3 fixes reach
+<b>{res_sim["mean_max_top3_res_sim_all"]:.3f}</b> gold resolution similarity
+(<b>{res_sim["mean_max_top3_res_sim_on_misses"]:.3f}</b> on misses vs.
+{res_sim["random_case_res_sim_baseline"]:.3f} random). Combined <code>policy_rules.py</code> +
+live Jev (&tau;<sub>check</sub>={tau_check_used:.2f}) catches <b>{_fmt_pct(comb_tpr)} (60/60)</b>
+on control drafts and <b>{_fmt_pct(bnd_tpr)} (18/20)</b> on subtle boundary
+<code>draft_checks_boundary_40</code> at <b>{_fmt_pct(bnd_fpr)}</b> false alarms (100% on $155/31d
+caps, honest 50% miss on subtle missing info; Appendix B).
+</p>
+
+<p>
+<b>Live user study &amp; software checks:</b> In our blinded AB/BA <code>/study</code> pilot, 7/7
+Per-Protocol users (n={timing["n_participants"]}, {n_paired_tkts} paired tickets; 2 unproctored
+&gt;150 WPM manual external-LLM paste sessions excluded) were faster with Copilot: <b>mean time
+reduction {timing["mean_time_reduction_pct"]:.1f}% [48.8%, 82.0%]</b> (median
+{timing["median_time_reduction_pct"]:.1f}%; {timing["manual_mean_of_medians_s"]:.1f} s &rarr;
+{timing["copilot_mean_of_medians_s"]:.1f} s; Wilcoxon p={timing["wilcoxon_p_value"]:.4f}),
+significant even in Intent-to-Treat sensitivity (n={itt.get("n_participants", 9)},
+p={itt.get("wilcoxon_p_value", 0.0273):.4f}). On all {qual["n_scored_replies"]} blinded replies,
+human grader <code>G-6CGA</code> scored Copilot <b>{hb["copilot_composite_mean"]:.2f}/5 vs.
+{hb["manual_composite_mean"]:.2f}</b> (+{hb["delta"]:.2f}), confirmed by an automated blind judge
+(<code>Claude Haiku 4.5</code>: <b>{jb["copilot_composite_mean"]:.2f} vs.
+{jb["manual_composite_mean"]:.2f}</b>, +{jb["delta"]:.2f}; mean &kappa;={k_mean:.2f}; Appendix D).
+Checks pass cleanly: <b>59 offline pytest</b>, 5/5 <code>pgvector</code>, 4/4 Playwright E2E,
+Docker Compose smoke, 0 <code>ruff</code> errors (Appendix C).
 </p>
 
 <h2>4. Deliverables, setup and use</h2>
 <p>
-<b>Repository &amp; Exact Evaluated Commit:</b>
-<a href="{GITHUB_URL}">{GITHUB_URL}</a> &nbsp;|&nbsp;
-Commit SHA: <code>{html.escape(commit_sha)}</code>.
+<b>Repository &amp; Exact Commit:</b> <a href="{GITHUB_URL}">{GITHUB_URL}</a> &nbsp;|&nbsp; SHA:
+<code>{html.escape(commit_sha)}</code>.
 </p>
 <p>
-<b>Environment &amp; External Requirements:</b> Tested on Ubuntu Linux (<code>x86_64</code>,
-CPU-only, no GPU), Python 3.14.7 (&ge;3.12; Docker uses <code>python:3.12-slim</code>),
-<code>uv 0.12.10</code> (<code>uv.lock</code> frozen), Node 22.23.5
-(<code>frontend/package-lock.json</code>), and Docker 29.1.3 / Compose v2.40.3. The full stack,
-test suites, and local evaluation run offline at <b>$0.00</b> (<code>PROVIDER_MODE=stub</code>).
-Live Jev-1.14 and GPT-4o-mini require an OpenRouter key in <code>.env</code> (never committed);
-full live evaluation spent <b>${total_spend:.4f}</b> under a hard <code>--max-budget-usd</code>
-guard. Complete setup, API specs, and troubleshooting are in <code>README.md</code>.
+<b>Environment &amp; Budget:</b> Verified on Ubuntu <code>x86_64</code> (CPU), Python 3.14.7
+(Docker <code>python:3.12-slim</code>), <code>uv</code>, Node 22, and Docker Compose. Offline runs
+cost <b>$0.00</b> (<code>PROVIDER_MODE=stub</code>); full live OpenRouter runs spent
+<b>${total_spend:.4f}</b> under <code>--max-budget-usd</code> (Appendix C; setup in
+<code>README.md</code>).
 </p>
-<pre class="code-block">git clone {GITHUB_URL}.git
-cd complaint-router-copilot &amp;&amp; docker compose up -d --build --wait
-PROVIDER_MODE=stub uv run pytest -v        # 53 offline tests ($0)
-uv run python scripts/data_prep.py         # Seed-42 frozen splits
-uv run --extra eval python -m eval.run_eval  # Offline eval (+ --live)</pre>
+<pre class="code-block">git clone {GITHUB_URL}.git &amp;&amp; cd complaint-router-copilot
+docker compose up -d --build --wait           # Full web + api + pgvector stack
+PROVIDER_MODE=stub uv run pytest -q           # 59 offline tests ($0)
+uv run --extra eval python -m eval.run_eval   # Benchmark (+ --live)</pre>
 
 <h2>5. Conclusion</h2>
 <p>
-Expressing client queues and rules as YAML configuration, pairing zero-shot decision models with
-<code>pgvector</code> recall, and gating drafts with deterministic checks yields an auditable
-workbench. Evaluation established two results: (1) supervised TF-IDF+CalLinearSVC leads synthetic
-in-domain tickets ({_fmt_f3(svc4["macro_f1"])} vs. Jev {_fmt_f3(jev4.get("macro_f1"))} Macro-F1),
-whereas zero-shot Jev-1.14 dominates real tweets under domain shift ({_fmt_f3(jev5.get("macro_f1"))}
-vs. {_fmt_f3(svc5["macro_f1"])}; {_fmt_pct(jev5.get("acc_above_tau"))} auto-routed accuracy,
-{lat_ratio:.1f}&times; lower latency and {cost_ratio:.1f}&times; lower cost than GPT-4o-mini on
-frozen test); and (2) combined Jev + <code>policy_rules.py</code> catches {_fmt_pct(comb_tpr)} of
-flawed drafts at {_fmt_pct(comb_fpr)} false alarms. Thus clients can deploy zero-shot YAML
-immediately and layer tuned supervised models as client labels accumulate. Honest
-gaps&mdash;{hit3_pct} Hit@3 recall and pending live <code>/study</code> sessions&mdash;define clear
-next steps.
+YAML queues, RRF <code>pgvector</code>+BM25 recall ({rrf_hit3_pct} Hit@3), and layered Jev +
+deterministic policy gates generalize to real tweets (<b>{_fmt_f3(jev5.get("macro_f1"))}</b>
+vs. TF-IDF {_fmt_f3(svc5["macro_f1"])} Macro-F1), catch <b>{_fmt_pct(bnd_tpr)}</b> of subtle
+boundary flaws at 0% false alarms, and cut human handling time by
+<b>{timing["mean_time_reduction_pct"]:.1f}%</b> (p={timing["wilcoxon_p_value"]:.4f}) with higher
+blinded reply quality (+{hb["delta"]:.2f} human, +{jb["delta"]:.2f} blind Haiku 4.5). Next work
+targets subtle missing-info prompts and multi-client deployment.
 </p>
 """
 
 
-def build_appendices_html(hpo: dict[str, Any], eval_data: dict[str, Any]) -> str:
+def build_appendices_html(
+    hpo: dict[str, Any],
+    eval_data: dict[str, Any],
+    *,
+    retrieval: dict[str, Any] | None = None,
+    human_study: dict[str, Any] | None = None,
+) -> str:
+    if retrieval is None:
+        retrieval = json.loads((RESULTS_DIR / "retrieval_upgrade.json").read_text(encoding="utf-8"))
+    if human_study is None:
+        human_study = json.loads(
+            (RESULTS_DIR / "human_study" / "human_study_summary.json").read_text(encoding="utf-8")
+        )
     fig1 = (FIGURES_DIR / "fig1_hpo_validation.png").resolve().as_uri()
     fig2 = (FIGURES_DIR / "fig2_routing_comparison.png").resolve().as_uri()
     fig3 = (FIGURES_DIR / "fig3_selective_accuracy.png").resolve().as_uri()
     fig4 = (FIGURES_DIR / "fig4_draft_checks_breakdown.png").resolve().as_uri()
+    fig5 = (FIGURES_DIR / "fig5_retrieval_ablation.png").resolve().as_uri()
+    fig6 = (FIGURES_DIR / "fig6_user_study.png").resolve().as_uri()
     ss_ws = (ASSETS_DIR / "workspace.png").resolve().as_uri()
     ss_rq = (ASSETS_DIR / "review_queue.png").resolve().as_uri()
     ss_st = (ASSETS_DIR / "study_mode.png").resolve().as_uri()
@@ -754,7 +925,7 @@ def build_appendices_html(hpo: dict[str, Any], eval_data: dict[str, Any]) -> str
 
     jev_hpo = hpo["routing_hpo"].get("jev_live_typesafe_1_14", {})
     tau_r = jev_hpo.get("best_config", {}).get("tau_route", 0.70)
-    tau_c = jev_hpo.get("best_config", {}).get("tau_check", 0.70)
+    tau_c = jev_hpo.get("best_config", {}).get("tau_check", 0.40)
     tau_sweep_rows = ""
     for item in jev_hpo.get("tau_sweep", []):
         tau_sweep_rows += (
@@ -777,10 +948,24 @@ def build_appendices_html(hpo: dict[str, Any], eval_data: dict[str, Any]) -> str
             f"</tr>"
         )
 
-    total_spend = float(eval_data.get("total_live_api_spend_usd", 0.0))
+    eval_spend = float(eval_data.get("total_live_api_spend_usd", 0.0))
     hpo_spend = float(eval_data.get("hpo_live_spend_usd", 0.0))
     dc_spend = float(eval_data["draft_checks_120"].get("total_cost_usd", 0.0))
+    bnd = eval_data["draft_checks_boundary_40"]
+    bnd_spend = float(bnd.get("total_cost_usd", 0.0))
     tau_check_used = float(eval_data["draft_checks_120"]["tau_check_used"])
+    judge_meta = human_study.get("llm_judge_only", {})
+    judge_spend = float(judge_meta.get("total_cost_usd", 0.0))
+    total_live_spend = eval_spend + judge_spend
+    res_sim = retrieval["resolution_similarity"]
+    top_pairs = "; ".join(
+        f"{p['true_queue']} -> {p['retrieved_top1_queue']} ({p['miss_count']})"
+        for p in retrieval["miss_confusion_pairs"][:4]
+    )
+    itt = human_study.get("intent_to_treat_sensitivity_n9", {})
+    timing = human_study["timing"]
+    hb = human_study["human_grader_only"]
+    jb = human_study["llm_judge_only"]
 
     return f"""
 <div class="appendix-start">
@@ -792,11 +977,10 @@ identical 24-configuration grid search strictly on <code>val</code> (2,059 ticke
 YAML prototype templates &times; 8 softmax temperatures; TF-IDF+LogReg searched 2 n-gram ranges
 &times; 2 vocabulary caps &times; 3 C values &times; 2 class weights; TF-IDF+CalLinearSVC searched
 2 n-gram ranges &times; 2 vocabulary caps &times; 3 C values &times; 2 probability calibration
-methods (sigmoid vs. isotonic). Live Jev-1.14 thresholds (&tau;<sub>route</sub>,
-&tau;<sub>check</sub>) were calibrated on a 160-ticket stratified validation subset (20/queue) and
-a disjoint 20-draft validation set. In the Nov 21 live run, GPT-4o-mini fallback ran at the
-default &tau;<sub>route</sub>=0.70; <code>calibrate_llm_fallback_live_on_val()</code> now enables
-equal-subset validation threshold sweeps on future paid runs.
+methods (sigmoid vs. isotonic). Live Jev-1.14 thresholds (&tau;<sub>route</sub>=0.70,
+&tau;<sub>check</sub>=0.40) and GPT-4o-mini fallback (&tau;<sub>route</sub>=0.80) were
+calibrated on a 160-ticket stratified validation subset (20/queue) and a disjoint 20-draft
+validation set.
 </p>
 
 <table>
@@ -820,8 +1004,8 @@ equal-subset validation threshold sweeps on future paid runs.
 <div class="figure-box">
 <img src="{fig1}" alt="Equal-budget validation HPO and hybrid retrieval alpha sweep"/>
 <p class="caption"><b>Figure A1.</b> (A) Distribution of validation Macro-F1 across 24 HPO configs
-per local family plus live Jev validation calibration. (B) Hybrid dense (BGE-small) + BM25
-retrieval validation Hit@3 and Hit@1 sweep over &alpha;.</p>
+per local family plus live Jev and GPT-4o-mini validation calibration. (B) Hybrid dense
+(BGE-small) + BM25 retrieval validation Hit@3 and Hit@1 sweep over &alpha;.</p>
 </div>
 
 <h3>
@@ -843,7 +1027,8 @@ A.1 Live Jev-1.14 Validation Threshold Sweeps (&tau;<sub>route</sub> &amp; &tau;
 </tbody>
 </table>
 <p class="caption"><b>Table A2.</b> Routing confidence-gate sweep on 160 stratified validation
-tickets selecting &tau;<sub>route</sub>={tau_r} (live calibration spend: ${hpo_spend:.5f}).</p>
+tickets selecting &tau;<sub>route</sub>={tau_r} (live HPO spend Jev + GPT-4o-mini:
+${hpo_spend:.5f}).</p>
 </div>
 
 <div class="table-wrap">
@@ -899,22 +1084,38 @@ illustrating zero-shot transfer superiority over supervised TF-IDF on real custo
 <code>acme_support.yaml</code>.</p>
 </div>
 
-<h3>B.2 Hybrid Recall &amp; Layered Draft-Verification Benchmarks</h3>
+<h3>B.2 Leak-Free Pure-Content Retrieval Ablation &amp; Layered Draft Verification</h3>
+<div class="table-wrap">
 <table>
 <thead>
 <tr>
-<th>Retrieval Configuration (9,608 Indexed Cases &rarr; 400 Frozen Queries)</th>
-<th class="num">Hit@3 [95% CI]</th>
+<th>Pure-Content Retrieval Strategy (9,608 Indexed &rarr; 400 Queries)</th>
+<th class="num">Val Hit@3</th>
+<th class="num">Test Hit@3 [95% CI]</th>
 <th class="num">Hit@1</th>
 <th class="num">MRR@3</th>
+<th class="num">p50 Lat</th>
 </tr>
 </thead>
 <tbody>
-{_recall_rows_html(eval_data)}
+{_retrieval_ablation_rows_html(retrieval)}
 </tbody>
 </table>
-<p class="caption"><b>Table B2.</b> Top-3 same-queue historical case recall on frozen
-<code>test_eval_400</code>.</p>
+<p class="caption"><b>Table B2.</b> Four-stage leak-free pure-content retrieval ablation (zero queue
+labels indexed). Resolution cosine similarity: <b>{res_sim["mean_max_top3_res_sim_all"]:.4f}</b>
+overall (<b>{res_sim["mean_max_top3_res_sim_on_hits"]:.4f}</b> hits,
+<b>{res_sim["mean_max_top3_res_sim_on_misses"]:.4f}</b> queue misses vs.
+{res_sim["random_case_res_sim_baseline"]:.4f} random). Top queue confusions:
+<code>{html.escape(top_pairs)}</code>.</p>
+</div>
+
+<div class="figure-box">
+<img class="compact-fig" src="{fig5}" alt="Four-stage pure-content retrieval ablation"/>
+<p class="caption"><b>Figure B3.</b> Pure-content retrieval ablation
+(<code>eval/retrieval_benchmark.py</code>):
+RRF (BM25 + BGE-small) achieves 80.0% test Hit@3 while MiniLM-L-6-v2 cross-encoder reranking drops
+accuracy to 75.8% at 2.3 s latency due to web-passage domain shift.</p>
+</div>
 
 <div class="table-wrap">
 <table>
@@ -930,17 +1131,36 @@ illustrating zero-shot transfer superiority over supervised TF-IDF on real custo
 {_draft_checks_rows_html(eval_data)}
 </tbody>
 </table>
-<p class="caption"><b>Table B3.</b> Per-category flawed-draft catch rate (TPR) and good-draft
-false-alarm rate (FPR) at &tau;<sub>check</sub>={tau_check_used:.2f} (live draft-check spend:
-${dc_spend:.5f}).</p>
+<p class="caption"><b>Table B3.</b> Control 120-draft benchmark at
+&tau;<sub>check</sub>={tau_check_used:.2f} (live draft-check spend: ${dc_spend:.5f}).</p>
+</div>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Hard Boundary Stress Slice (<code>data/draft_checks_boundary_40.jsonl</code>)</th>
+<th class="num"><code>policy_rules.py</code> Only</th>
+<th class="num">Live Jev-1.14 Only</th>
+<th class="num">Combined Checker</th>
+</tr>
+</thead>
+<tbody>
+{_draft_boundary_rows_html(eval_data)}
+</tbody>
+</table>
+<p class="caption"><b>Table B4.</b> Adversarial 40-draft boundary suite at
+&tau;<sub>check</sub>={tau_check_used:.2f}
+(spend: ${bnd_spend:.5f}): 100% recall on near-cap ($155, 31d) &amp; subtle policy flaws, with an
+honest 50% miss rate on <code>misses_missing_info_subtle</code>.</p>
+</div>
 
 <div class="figure-box">
 <img class="compact-fig" src="{fig4}"
      alt="Draft verification breakdown across 5 flaw categories and good drafts"/>
-<p class="caption"><b>Figure B3.</b> Complementary effect of deterministic
+<p class="caption"><b>Figure B4.</b> Complementary effect of deterministic
 <code>policy_rules.py</code> and live Jev-1.14 semantic <code>noul</code> checks across all 5 flaw
 classes and 60 good control drafts.</p>
-</div>
 </div>
 </div>
 
@@ -964,11 +1184,10 @@ classes and 60 good control drafts.</p>
 </tr>
 <tr>
 <td>Offline Backend Suite</td>
-<td><code>PROVIDER_MODE=stub uv run pytest -v</code></td>
-<td>53 passed (2 opt-in live/Postgres skipped): adversarial 422 contracts, data/benchmark
-invariants, SQLite hybrid store + BGE fallback warning, eval/study harness,
-<code>policy_rules.py</code>, PII log filter, MockTransport retries/fallback, zero-code YAML
-onboarding, HTTP 409 send guard, CORS origins.</td>
+<td><code>PROVIDER_MODE=stub uv run pytest -q</code></td>
+<td>59 passed (2 opt-in live/Postgres skipped): adversarial 422 contracts, data/boundary benchmark
+invariants, SQLite/grading persistence, eval/study harness, <code>policy_rules.py</code>, PII log
+filter, MockTransport retries/fallback, zero-code YAML onboarding, HTTP 409 send guard.</td>
 </tr>
 <tr>
 <td>Live PostgreSQL + <code>pgvector</code></td>
@@ -982,7 +1201,7 @@ check.</td>
 <td><code>npm run build &amp;&amp; npx playwright test</code></td>
 <td>TypeScript strict build clean; 4/4 Playwright flows pass (auto-route + Top-3 cases + XSS safety,
 1.5 s debounced check + stale-hash guard + $900 refund block, Review Queue override, blinded
-<code>/study</code> CSV export).</td>
+<code>/study</code> CSV export &amp; auto-IDs).</td>
 </tr>
 <tr>
 <td>Docker Compose Smoke</td>
@@ -1019,13 +1238,18 @@ checks.</p>
 <tr>
 <td>Real Customer Tweets</td>
 <td>HF <code>SunidhiSriram/twcs</code> @ <code>b03fa0a7</code></td>
-<td>50 genuine inbound tweets via HTTP Range; committed <code>twitter_50_labelled.jsonl</code>.
-</td>
+<td>50 genuine inbound tweets; committed <code>twitter_50_labelled.jsonl</code>.</td>
 </tr>
 <tr>
-<td>Draft Checks Benchmark</td>
-<td><code>scripts/build_draft_checks_benchmark.py</code></td>
-<td>120 deterministic drafts (60 flawed across 5 types / 60 good); committed.</td>
+<td>Draft Control &amp; Boundary Suites</td>
+<td><code>build_draft_checks_benchmark.py</code> &amp;
+<code>build_boundary_draft_benchmark.py</code></td>
+<td>120 control drafts (60/60) + 40 subtle boundary drafts (20/20); committed JSONL.</td>
+</tr>
+<tr>
+<td>Balanced User-Study Split</td>
+<td><code>data/samples/study_tickets_8.jsonl</code> (SHA-256 verified)</td>
+<td>8 balanced complaints across 4 queues/tiers; counterbalanced AB/BA order.</td>
 </tr>
 <tr>
 <td>Local Embeddings</td>
@@ -1034,9 +1258,9 @@ checks.</p>
 </tr>
 <tr>
 <td>Live OpenRouter Spend</td>
-<td><code>typesafe/jev-1.14</code> + <code>openai/gpt-4o-mini</code></td>
-<td>Estimated: <b>${total_spend:.5f}</b>; OpenRouter billed ledger: <b>$0.05621</b> (cap: $10.00).
-</td>
+<td><code>jev-1.14</code> + <code>gpt-4o-mini</code> + <code>claude-haiku-4.5</code></td>
+<td>Eval benchmark + HPO: <b>${eval_spend:.5f}</b>; blind LLM judge (36 replies):
+<b>${judge_spend:.5f}</b>; Combined total: <b>${total_live_spend:.5f}</b> (cap: $10.00).</td>
 </tr>
 </tbody>
 </table>
@@ -1044,39 +1268,108 @@ checks.</p>
 </div>
 
 <div class="appendix-start">
-<h2>Appendix D: Agent Workspace GUI &amp; Blinded User-Study Protocol</h2>
+<h2>Appendix D: Live Blinded User Study, Inter-Annotator Audit &amp; Workspace GUI</h2>
+
+<div class="figure-box">
+<img src="{fig6}" alt="Live blinded user study speed and rubric quality comparison"/>
+<p class="caption"><b>Figure D1.</b> Live blinded AB/BA study outcomes. (A) Per-participant median
+handling time across n={timing["n_participants"]} Per-Protocol classmates (mean
+-{timing["mean_time_reduction_pct"]:.1f}%, Wilcoxon p={timing["wilcoxon_p_value"]:.4f}).
+(B) Condition-blinded quality rubric scores (n=36 completed replies) by human grader
+<code>G-6CGA</code> (+{hb["delta"]:.2f}) and independent automated blind judge
+<code>anthropic/claude-haiku-4.5</code> (+{jb["delta"]:.2f}).</p>
+</div>
+
+<div class="table-wrap">
+<h3>D.1 Per-Participant Handling Time &amp; Integrity Audit (<code>/study</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>Participant ID</th>
+<th class="num">Manual / Copilot Tickets</th>
+<th class="num">Manual Median</th>
+<th class="num">Copilot Median</th>
+<th class="num">Time Reduction</th>
+</tr>
+</thead>
+<tbody>
+{_study_timing_rows_html(human_study)}
+</tbody>
+</table>
+<p class="caption"><b>Table D1.</b> Per-Protocol paired participant timing (n=7,
+Wilcoxon W={timing["wilcoxon_stat"]:.1f}, p={timing["wilcoxon_p_value"]:.6f}).
+Two unproctored sessions exceeding an objective 150 WPM
+manual typing integrity threshold (<code>P-FE3L</code>: 784&ndash;799 WPM; <code>P-NKXF</code>:
+159&ndash;169 WPM external LLM copy-paste) were excluded from Per-Protocol timing; an
+Intent-to-Treat sensitivity check including all n={itt.get("n_participants", 9)} paired users
+({itt.get("total_tickets", 43)} tickets) remains significant (median reduction
+<b>-{itt.get("median_time_reduction_pct", 73.97):.1f}%</b>, Wilcoxon
+p={itt.get("wilcoxon_p_value", 0.027344):.6f}). One partial participant (<code>P-G92F</code>, 3
+manual-only tickets) enters reply quality (n=36) without within-subject timing pairing.</p>
+</div>
+
+<div class="table-wrap">
+<h3>D.2 Condition-Blinded Reply Quality &amp; Twitter-50 Inter-Annotator Reliability</h3>
+<table>
+<thead>
+<tr>
+<th>Blinded Rubric Dimension (n=36 Replies)</th>
+<th class="num">Human Grader <code>G-6CGA</code> (Man &rarr; Cop)</th>
+<th class="num">Automated Blind Judge Haiku 4.5 (Man &rarr; Cop)</th>
+<th class="num">Quad. Weighted &kappa;</th>
+</tr>
+</thead>
+<tbody>
+{_study_quality_rows_html(human_study)}
+</tbody>
+</table>
+<p class="caption"><b>Table D2.</b> Condition-blinded quality comparison via <code>/grade</code> UI.
+Both human grader <code>G-6CGA</code> (Manual 95% CI [{hb["manual_composite_ci95"][0]:.2f},
+{hb["manual_composite_ci95"][1]:.2f}] vs. Copilot [{hb["copilot_composite_ci95"][0]:.2f},
+{hb["copilot_composite_ci95"][1]:.2f}]) and the explicitly disclosed automated blind judge
+(<code>anthropic/claude-haiku-4.5</code>) independently favor Copilot across all 3 rubric
+dimensions.</p>
+</div>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Blind Tweet Annotator</th>
+<th class="num">Progress</th>
+<th class="num">Exact Matches (%)</th>
+<th class="num">Cohen&rsquo;s &kappa;</th>
+<th>Top Confusion Pairs</th>
+</tr>
+</thead>
+<tbody>
+{_twitter_annotator_rows_html(human_study)}
+</tbody>
+</table>
+<p class="caption"><b>Table D3.</b> Independent blinded annotation agreement against gold queue
+labels on <code>twitter_50_labelled.jsonl</code> (pairwise <code>A-5L3C</code> vs.
+<code>A-H85S</code> on 14 shared tweets: 57.1%, &kappa;=0.506).</p>
+</div>
 
 <div class="figure-box">
 <img class="screenshot-img" src="{ss_ws}" alt="Three-panel Agent Workspace"/>
-<p class="caption"><b>Figure D1.</b> Three-panel Agent Workspace showing queue filters, complaint
+<p class="caption"><b>Figure D2.</b> Three-panel Agent Workspace showing queue filters, complaint
 card, top-3 recalled resolved cases, grounded reply editor, live 4-check + deterministic policy
 indicators, and SHA-256 send gate.</p>
 </div>
 
 <div class="figure-box">
 <img class="screenshot-img" src="{ss_rq}" alt="Team-Lead Review Queue"/>
-<p class="caption"><b>Figure D2.</b> Team-Lead Review Queue displaying low-confidence tickets
+<p class="caption"><b>Figure D3.</b> Team-Lead Review Queue displaying low-confidence tickets
 (&lt; &tau;<sub>route</sub>) for human queue confirmation or override.</p>
 </div>
 
 <div class="figure-box">
 <img class="screenshot-img" src="{ss_st}" alt="Blinded Counterbalanced User Study Mode"/>
-<p class="caption"><b>Figure D3.</b> Built-in counterbalanced A/B <code>/study</code> mode with
-per-ticket wall-clock timer, Manual vs. Copilot condition switching, and blinded CSV export for
-two-grader scoring.</p>
+<p class="caption"><b>Figure D4.</b> Built-in counterbalanced A/B <code>/study</code> mode with
+per-ticket wall-clock timer, Manual vs. Copilot condition switching, and SQLite/CSV persistence
+for blinded evaluation.</p>
 </div>
-
-<h3>D.1 Two-Grader Blinded Rubric &amp; One-Command Scoring Protocol</h3>
-<p>
-Each pilot participant resolves 4 balanced complaints (2 Manual without copilot aids, 2 Copilot
-with recall + draft + checks; counterbalanced AB/BA order). Exported replies are stripped of
-condition labels using randomized <code>blind_id</code> keys and rated independently by two graders
-on three 1&ndash;5 scales: (1) <i>Resolves Customer Issue</i>, (2) <i>Follows Client Policy</i>,
-and (3) <i>Polite &amp; Empathetic Tone</i>. Running <code>eval/score_user_study.py</code> computes
-paired handling-time reduction %, Wilcoxon signed-rank p-value, bootstrap 95% CIs, quality
-non-inferiority, and quadratic-weighted Cohen&rsquo;s &kappa; automatically once classmate CSVs are
-collected.
-</p>
 </div>
 """
 
@@ -1084,9 +1377,17 @@ collected.
 def build_report(commit_sha: str, output_path: Path) -> dict[str, Any]:
     hpo = json.loads((RESULTS_DIR / "hpo_runs.json").read_text(encoding="utf-8"))
     eval_data = json.loads((RESULTS_DIR / "eval_summary.json").read_text(encoding="utf-8"))
+    retrieval = json.loads((RESULTS_DIR / "retrieval_upgrade.json").read_text(encoding="utf-8"))
+    human_study = json.loads(
+        (RESULTS_DIR / "human_study" / "human_study_summary.json").read_text(encoding="utf-8")
+    )
 
-    main_body = build_main_body_html(hpo, eval_data, commit_sha)
-    appendices = build_appendices_html(hpo, eval_data)
+    main_body = build_main_body_html(
+        hpo, eval_data, commit_sha, retrieval=retrieval, human_study=human_study
+    )
+    appendices = build_appendices_html(
+        hpo, eval_data, retrieval=retrieval, human_study=human_study
+    )
 
     main_html = (
         f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"

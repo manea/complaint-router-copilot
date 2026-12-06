@@ -1,0 +1,270 @@
+{
+  "total_study_rows": 52,
+  "completed_study_rows": 36,
+  "timing": {
+    "n_participants": 7,
+    "total_tickets": 36,
+    "manual_mean_of_medians_s": 129.54,
+    "copilot_mean_of_medians_s": 35.65,
+    "mean_time_reduction_pct": 67.76,
+    "median_time_reduction_pct": 78.37,
+    "time_reduction_ci95_pct": [
+      48.79,
+      82.01
+    ],
+    "wilcoxon_stat": 28.0,
+    "wilcoxon_p_value": 0.007812,
+    "meets_40pct_target": true,
+    "per_participant": [
+      {
+        "participant_id": "P-CAQJ",
+        "n_manual": 3,
+        "n_copilot": 2,
+        "manual_median_s": 96.81,
+        "copilot_median_s": 25.2,
+        "time_reduction_pct": 73.97
+      },
+      {
+        "participant_id": "P-FEKN",
+        "n_manual": 3,
+        "n_copilot": 3,
+        "manual_median_s": 231.86,
+        "copilot_median_s": 47.09,
+        "time_reduction_pct": 79.69
+      },
+      {
+        "participant_id": "P-KTV5",
+        "n_manual": 3,
+        "n_copilot": 3,
+        "manual_median_s": 97.37,
+        "copilot_median_s": 5.66,
+        "time_reduction_pct": 94.19
+      },
+      {
+        "participant_id": "P-LLF2",
+        "n_manual": 3,
+        "n_copilot": 3,
+        "manual_median_s": 96.6,
+        "copilot_median_s": 52.25,
+        "time_reduction_pct": 45.91
+      },
+      {
+        "participant_id": "P-MMQX",
+        "n_manual": 1,
+        "n_copilot": 1,
+        "manual_median_s": 173.96,
+        "copilot_median_s": 37.63,
+        "time_reduction_pct": 78.37
+      },
+      {
+        "participant_id": "P-R92G",
+        "n_manual": 3,
+        "n_copilot": 3,
+        "manual_median_s": 69.53,
+        "copilot_median_s": 54.6,
+        "time_reduction_pct": 21.47
+      },
+      {
+        "participant_id": "P-YDKH",
+        "n_manual": 1,
+        "n_copilot": 1,
+        "manual_median_s": 140.63,
+        "copilot_median_s": 27.1,
+        "time_reduction_pct": 80.73
+      }
+    ]
+  },
+  "quality": {
+    "n_scored_replies": 36,
+    "manual_composite_mean": 3.225,
+    "manual_composite_ci95": [
+      2.8331,
+      3.5667
+    ],
+    "copilot_composite_mean": 4.0,
+    "copilot_composite_ci95": [
+      3.8331,
+      4.1562
+    ],
+    "quality_delta_copilot_minus_manual": 0.775,
+    "quality_non_inferior": true,
+    "by_dimension": {
+      "resolves_issue": {
+        "manual_mean": 2.475,
+        "copilot_mean": 2.8438,
+        "delta": 0.3687,
+        "quadratic_kappa": 0.2653
+      },
+      "follows_policy": {
+        "manual_mean": 3.9,
+        "copilot_mean": 4.6562,
+        "delta": 0.7563,
+        "quadratic_kappa": 0.3849
+      },
+      "tone": {
+        "manual_mean": 3.3,
+        "copilot_mean": 4.5,
+        "delta": 1.2,
+        "quadratic_kappa": 0.645
+      }
+    },
+    "grader_1": "G-6CGA",
+    "grader_2": "LLM_JUDGE_CLAUDE_HAIKU_4_5"
+  },
+  "twitter_inter_annotator": {
+    "n_gold_tweets": 50,
+    "annotators": {
+      "A-5L3C": {
+        "n_annotated": 14,
+        "n_gold_total": 50,
+        "exact_matches": 8,
+        "raw_agreement": 0.5714,
+        "cohen_kappa": 0.5,
+        "top_confusions": [
+          {
+            "pair": "it_support -> customer_service",
+            "count": 2
+          },
+          {
+            "pair": "technical_support -> product_support",
+            "count": 2
+          },
+          {
+            "pair": "it_support -> product_support",
+            "count": 1
+          },
+          {
+            "pair": "customer_service -> billing_and_payments",
+            "count": 1
+          }
+        ]
+      },
+      "A-H85S": {
+        "n_annotated": 50,
+        "n_gold_total": 50,
+        "exact_matches": 27,
+        "raw_agreement": 0.54,
+        "cohen_kappa": 0.4629,
+        "top_confusions": [
+          {
+            "pair": "it_support -> technical_support",
+            "count": 5
+          },
+          {
+            "pair": "product_support -> it_support",
+            "count": 3
+          },
+          {
+            "pair": "outages_and_maintenance -> it_support",
+            "count": 3
+          },
+          {
+            "pair": "sales_and_general -> customer_service",
+            "count": 2
+          },
+          {
+            "pair": "product_support -> technical_support",
+            "count": 2
+          },
+          {
+            "pair": "technical_support -> it_support",
+            "count": 2
+          },
+          {
+            "pair": "customer_service -> sales_and_general",
+            "count": 1
+          },
+          {
+            "pair": "returns_and_exchanges -> technical_support",
+            "count": 1
+          }
+        ]
+      }
+    },
+    "pairwise": {
+      "annotator_1": "A-5L3C",
+      "annotator_2": "A-H85S",
+      "n_shared": 14,
+      "raw_agreement": 0.5714,
+      "cohen_kappa": 0.5059
+    }
+  },
+  "human_grader_only": {
+    "grader_id": "G-6CGA",
+    "n_manual": 20,
+    "n_copilot": 16,
+    "manual_composite_mean": 3.4,
+    "manual_composite_ci95": [
+      2.9662,
+      3.8
+    ],
+    "copilot_composite_mean": 3.9583,
+    "copilot_composite_ci95": [
+      3.7911,
+      4.125
+    ],
+    "delta": 0.5583,
+    "by_dimension": {
+      "resolves_issue": {
+        "manual_mean": 2.7,
+        "copilot_mean": 2.9375
+      },
+      "follows_policy": {
+        "manual_mean": 4.15,
+        "copilot_mean": 4.6875
+      },
+      "tone": {
+        "manual_mean": 3.35,
+        "copilot_mean": 4.25
+      }
+    }
+  },
+  "llm_judge_only": {
+    "grader_id": "LLM_JUDGE_CLAUDE_HAIKU_4_5",
+    "model_id": "anthropic/claude-haiku-4.5",
+    "total_cost_usd": 0.060963,
+    "n_manual": 20,
+    "n_copilot": 16,
+    "manual_composite_mean": 3.05,
+    "manual_composite_ci95": [
+      2.6167,
+      3.4337
+    ],
+    "copilot_composite_mean": 4.0417,
+    "copilot_composite_ci95": [
+      3.75,
+      4.3125
+    ],
+    "delta": 0.9917,
+    "by_dimension": {
+      "resolves_issue": {
+        "manual_mean": 2.25,
+        "copilot_mean": 2.75
+      },
+      "follows_policy": {
+        "manual_mean": 3.65,
+        "copilot_mean": 4.625
+      },
+      "tone": {
+        "manual_mean": 3.25,
+        "copilot_mean": 4.75
+      }
+    }
+  },
+  "intent_to_treat_sensitivity_n9": {
+    "n_participants": 9,
+    "total_tickets": 43,
+    "manual_mean_of_medians_s": 106.24,
+    "copilot_mean_of_medians_s": 43.68,
+    "median_time_reduction_pct": 73.97,
+    "mean_time_reduction_pct": 11.6,
+    "wilcoxon_stat": 39.0,
+    "wilcoxon_p_value": 0.027344,
+    "excluded_paste_protocol_violators": {
+      "criterion": "manual_writing_speed > 150 WPM (external LLM paste)",
+      "P-FE3L": "784.1-798.8 WPM manual (965-1,015 chars in 14.5-15.5s)",
+      "P-NKXF": "158.6-169.1 WPM manual (437-488 chars in 33.1-34.6s)"
+    }
+  },
+  "figure": "/home/manea/projects/complaint-router-copilot/eval/results/figures/fig6_user_study.png"
+}

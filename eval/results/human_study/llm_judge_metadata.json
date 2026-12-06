@@ -1,0 +1,8 @@
+{
+  "generated_at": "2026-12-06T11:18:38.560732+00:00",
+  "model_id": "anthropic/claude-haiku-4.5",
+  "grader_id": "LLM_JUDGE_CLAUDE_HAIKU_4_5",
+  "is_automated_llm_judge": true,
+  "n_scored": 36,
+  "total_cost_usd": 0.060963
+}
